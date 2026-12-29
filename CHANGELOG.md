@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
+### Added
+- **C2.2 — Label Cross-Reference Table (`label_xref.py`):** Pure module (imports only `model`) implementing `build_label_xref()` to group components by normalized label (`label -> nets -> connected components`), including 0-indexed `net_id=0` abutment nets, skipping empty labels, and sorting deterministically by key.
+- **Model, Export & CLI:** Added `LabelXref` dataclass and `ProjectDossier.xref` (`summary_counts()["xref_labels"]`), `export_xref_csv()` (formula-neutralized, optional `sheet` column for multi-sheet projects), `xref labels: <N>` in `open-cimu inspect`, and `--xref-csv` on `open-cimu report`.
+- **HTML Dossier:** Added pure-DOM, EN/ES-localized `Label Cross-Reference` / `Referencia cruzada` card with live text filter in the `PLC I/O` tab, `Download xref.csv` button in `Export`, and `"label_xref"` in the thin-renderer DAG guard test.
+
+### Changed
+- Version bumped to `0.6.0`; `README.md`, `README.es.md`, and `docs/TODO.md` synced for C2.2.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added

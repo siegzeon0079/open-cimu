@@ -25,6 +25,9 @@ PLC_IO_CSV_HEADER = (
     "plc", "terminal", "direction", "field_device", "field_device_type",
     "net", "pneumatic", "logic_usage", "mapped",
 )
+XREF_CSV_HEADER = (
+    "label", "component_count", "families", "type_codes", "nets", "connected_labels",
+)
 
 
 def _as_list(dossiers: ProjectDossier | list[ProjectDossier]) -> list[ProjectDossier]:
@@ -120,6 +123,33 @@ def export_plc_io_csv(dossiers: ProjectDossier | list[ProjectDossier]) -> str:
     return out.getvalue()
 
 
+def export_xref_csv(dossiers: ProjectDossier | list[ProjectDossier]) -> str:
+    """Label cross-reference as CSV; a ``sheet`` column for multi-sheet projects.
+
+    List columns (families, type_codes, nets, connected_labels) are joined
+    with ``"; "`` and every cell passes through ``csv_safe_cell()``.
+    """
+    sheets = _as_list(dossiers)
+    multi = len(sheets) > 1
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(("sheet", *XREF_CSV_HEADER) if multi else XREF_CSV_HEADER)
+    for dossier in sheets:
+        for row in dossier.xref:
+            cells = [
+                csv_safe_cell(row.label),
+                csv_safe_cell(row.component_count),
+                csv_safe_cell("; ".join(row.families)),
+                csv_safe_cell("; ".join(row.type_codes)),
+                csv_safe_cell("; ".join(row.nets)),
+                csv_safe_cell("; ".join(row.connected_labels)),
+            ]
+            if multi:
+                cells.insert(0, csv_safe_cell(dossier.source))
+            writer.writerow(cells)
+    return out.getvalue()
+
+
 def export_st(dossiers: ProjectDossier | list[ProjectDossier]) -> str:
     """Solved rung equations as an IEC 61131-3 ST / Boolean listing.
 
@@ -180,6 +210,7 @@ __all__ = [
     "BOM_CSV_HEADER",
     "PLC_IO_CSV_HEADER",
     "SEQUENCE_CSV_HEADER",
+    "XREF_CSV_HEADER",
     "csv_safe_cell",
     "export_bundle_json",
     "export_csv",
@@ -187,4 +218,5 @@ __all__ = [
     "export_plc_io_csv",
     "export_sequence_csv",
     "export_st",
+    "export_xref_csv",
 ]

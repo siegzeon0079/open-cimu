@@ -63,6 +63,27 @@ def test_dossier_payload_carries_plc_io_and_lint() -> None:
     assert "wired_output_undriven_in_logic" in lint_codes
 
 
+def test_dossier_renders_label_cross_reference_card() -> None:
+    dossier = _analyzed(latching_project())
+    html = render_dossier_html([dossier], "latch.cad")
+    # Cross-Reference card in the PLC I/O tab (EN/ES localized title)
+    assert "Label Cross-Reference" in html
+    assert "Referencia cruzada" in html
+    assert "xref-filter" in html  # client-side text filter (CSS + JS constructor)
+    assert "connected labels" in html  # table column headers
+    assert "Download xref.csv" in html and "Descargar xref.csv" in html
+    # payload carries the xref rows for the thin JS layer
+    match = re.search(
+        r'<script type="application/json" id="cimu-data">(.*?)</script>', html, re.DOTALL
+    )
+    sheet = json.loads(match.group(1))["sheets"][0]
+    labels = {x["label"] for x in sheet["xref"]}
+    assert labels == {"-X", "S1", "K1", "Q1"}
+    k1 = next(x for x in sheet["xref"] if x["label"] == "K1")
+    assert k1["component_count"] == 1
+    assert "S1" in k1["connected_labels"]
+
+
 def test_dossier_inline_svg_and_theme_tokens() -> None:
     dossier = _analyzed(latching_project())
     html = render_dossier_html([dossier], "latch.cad")
@@ -116,7 +137,7 @@ def test_renderer_has_no_analysis_logic() -> None:
     """Thin-presentation contract: render_html must not import solver/xref/lint."""
     import open_cimu.render_html as rh
 
-    banned = ("logic_solver", "plc_xref", "lint", "analysis", "pneumatic_seq")
+    banned = ("logic_solver", "plc_xref", "lint", "analysis", "pneumatic_seq", "label_xref")
     with open(rh.__file__, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     for banned_module in banned:

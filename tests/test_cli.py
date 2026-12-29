@@ -33,7 +33,7 @@ def test_version_prints_and_exits_zero(capsys) -> None:
     with pytest.raises(SystemExit) as excinfo:
         main(["--version"])
     assert excinfo.value.code == 0
-    assert capsys.readouterr().out.strip() == "open-cimu 0.5.0"
+    assert capsys.readouterr().out.strip() == "open-cimu 0.6.0"
 
 
 def test_inspect_human_summary(cad_file, capsys) -> None:
@@ -44,6 +44,7 @@ def test_inspect_human_summary(cad_file, capsys) -> None:
     assert "nets:" in out
     assert "sheet: 400 x 400" in out
     assert "coils solved: 1/1" in out
+    assert "xref labels: 4" in out
     assert "rung equations (Boolean / ST):" in out
     assert "Q1 := S1 AND K1;" in out
 
@@ -83,6 +84,7 @@ def test_report_writes_html_json_csv(cad_file, tmp_path, capsys) -> None:
     out_html = tmp_path / "dossier.html"
     out_json = tmp_path / "project.json"
     out_csv = tmp_path / "bom.csv"
+    out_xref = tmp_path / "xref.csv"
     assert (
         main(
             [
@@ -94,11 +96,13 @@ def test_report_writes_html_json_csv(cad_file, tmp_path, capsys) -> None:
                 str(out_json),
                 "--csv-out",
                 str(out_csv),
+                "--xref-csv",
+                str(out_xref),
             ]
         )
         == 0
     )
-    assert capsys.readouterr().out.count("wrote") == 3
+    assert capsys.readouterr().out.count("wrote") == 4
     html = out_html.read_text(encoding="utf-8")
     assert "Content-Security-Policy" in html
     assert "<svg" in html
@@ -107,6 +111,9 @@ def test_report_writes_html_json_csv(cad_file, tmp_path, capsys) -> None:
     rows = list(csv.reader(io.StringIO(out_csv.read_text(encoding="utf-8"))))
     assert rows[0][:3] == ["rec_id", "type_code", "label"]
     assert len(rows) == 6  # header + 5 components
+    xref_rows = list(csv.reader(io.StringIO(out_xref.read_text(encoding="utf-8"))))
+    assert xref_rows[0][0] == "label"
+    assert {row[0].lstrip("'") for row in xref_rows[1:]} == {"-X", "S1", "K1", "Q1"}
 
 
 def test_report_extensionless(extensionless_file, tmp_path) -> None:

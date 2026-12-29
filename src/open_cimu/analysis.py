@@ -8,6 +8,7 @@ rendering, or serialization logic lives here.
 from __future__ import annotations
 
 from open_cimu.detector import CadStream
+from open_cimu.label_xref import build_label_xref
 from open_cimu.lint import LintContext, run_lint
 from open_cimu.logic_solver import solve_rungs
 from open_cimu.model import ProjectDossier
@@ -18,7 +19,7 @@ from open_cimu.pneumatic_seq import extract_pneumatic_sequence
 
 
 def analyze_dossier(dossier: ProjectDossier) -> ProjectDossier:
-    """Attach equations, PLC I/O channels, pneumatic links, and lint findings."""
+    """Attach equations, PLC I/O channels, pneumatic links, lint, and xref."""
     dossier.equations = solve_rungs(dossier.components, dossier.nets)
     dossier.plc_io, dossier.pneumatic_links = build_xrefs(
         dossier.components, dossier.nets, dossier.equations
@@ -34,6 +35,7 @@ def analyze_dossier(dossier: ProjectDossier) -> ProjectDossier:
             pneumatic_links=dossier.pneumatic_links,
         )
     )
+    dossier.xref = build_label_xref(dossier)
     return dossier
 
 
