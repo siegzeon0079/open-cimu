@@ -340,6 +340,28 @@ class LabelXref:
 
 
 @dataclass
+class BomGroup:
+    """Aggregate BOM row grouped by component ``type_code``."""
+
+    type_code: str = ""
+    family: str = "unknown"
+    description: str = ""
+    count: int = 0
+    tags: list[str] = field(default_factory=list)
+    unlabeled_count: int = 0
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "type_code": self.type_code,
+            "family": self.family,
+            "description": self.description,
+            "count": self.count,
+            "tags": list(self.tags),
+            "unlabeled_count": self.unlabeled_count,
+        }
+
+
+@dataclass
 class ProjectDossier:
     """Full parsed + analyzed project: components, wires, nets, logic, I/O, lint."""
 
@@ -356,6 +378,7 @@ class ProjectDossier:
     pneumatic_sequence: PneumaticSequence = field(default_factory=PneumaticSequence)
     lint_findings: list[LintFinding] = field(default_factory=list)  # rule engine
     xref: list[LabelXref] = field(default_factory=list)  # label cross-reference
+    bom_groups: list[BomGroup] = field(default_factory=list)  # grouped BOM by type_code
 
     def findings_by_severity(self, severity: str) -> list[LintFinding]:
         return [f for f in self.findings if f.severity == severity]
@@ -400,6 +423,7 @@ class ProjectDossier:
             ),
             "pneumatic_links": len(self.pneumatic_links),
             "xref_labels": len(self.xref),
+            "bom_groups": len(self.bom_groups),
             "lint_error": len(self.lint_findings_by_severity("error")),
             "lint_warning": len(self.lint_findings_by_severity("warning")),
             "lint_info": len(self.lint_findings_by_severity("info")),
@@ -420,10 +444,12 @@ class ProjectDossier:
             "pneumatic_sequence": self.pneumatic_sequence.to_dict(),
             "lint_findings": [f.to_dict() for f in self.lint_findings],
             "xref": [x.to_dict() for x in self.xref],
+            "bom_groups": [g.to_dict() for g in self.bom_groups],
         }
 
 
 __all__ = [
+    "BomGroup",
     "CadComponent",
     "CadNet",
     "CadSheet",

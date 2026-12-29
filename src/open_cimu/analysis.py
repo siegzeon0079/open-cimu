@@ -7,6 +7,7 @@ rendering, or serialization logic lives here.
 
 from __future__ import annotations
 
+from open_cimu.bom import build_bom_groups
 from open_cimu.detector import CadStream
 from open_cimu.label_xref import build_label_xref
 from open_cimu.lint import LintContext, run_lint
@@ -36,6 +37,7 @@ def analyze_dossier(dossier: ProjectDossier) -> ProjectDossier:
         )
     )
     dossier.xref = build_label_xref(dossier)
+    dossier.bom_groups = build_bom_groups(dossier)
     return dossier
 
 

@@ -335,14 +335,35 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
   }}
 
   function renderComponents() {{
+    var wrap = el("div");
+    var groups = sheet().bom_groups || [];
+    var gCard = el("div", "card");
+    var gHead = el("div", "card-head");
+    var gTitle = el("span", "card-title", "BOM Summary by Type Code");
+    gTitle.dataset.en = "BOM Summary by Type Code";
+    gTitle.dataset.es = "Resumen BOM por tipo";
+    gHead.appendChild(gTitle);
+    gHead.appendChild(el("span", "pill", groups.length));
+    gCard.appendChild(gHead);
+    var gRows = groups.map(function (g) {{
+      return [g.type_code, g.family, g.count, g.unlabeled_count,
+        (g.tags || []).join("; ") || "-"];
+    }});
+    if (!gRows.length) {{
+      gRows = [["-", "-", 0, 0, "-"]];
+    }}
+    gCard.appendChild(table(["Type", "Family", "Qty", "Unlabeled", "Tags"],
+      gRows, ["Type", "Tags"]));
+    wrap.appendChild(gCard);
     var rows = sheet().components.map(function (c) {{
       return [c.rec_id, c.type_code, c.label, c.description,
         c.x, c.y, c.w, c.h, c.net1, c.net2,
         {{__badge: true, sev: c.mapped ? "info" : "warning",
           text: c.mapped ? "MAPPED" : "UNMAPPED"}}];
     }});
-    return table(["rec_id", "type_code", "label", "description", "x", "y", "w", "h",
-      "net1", "net2", "status"], rows, ["type_code", "label", "x", "y"]);
+    wrap.appendChild(table(["rec_id", "type_code", "label", "description", "x", "y", "w", "h",
+      "net1", "net2", "status"], rows, ["type_code", "label", "x", "y"]));
+    return wrap;
   }}
 
   function renderNetlist() {{
@@ -540,6 +561,22 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
         }});
       }});
       download("bom.csv", lines.join("\\n"), "text/csv");
+    }});
+    btn("Download bom_grouped.csv", "Descargar bom_grouped.csv", function () {{
+      var lines = [];
+      if (multiSheet) lines.push(["sheet", "type_code", "family", "description",
+        "count", "unlabeled_count", "tags"].join(","));
+      else lines.push(["type_code", "family", "description", "count",
+        "unlabeled_count", "tags"].join(","));
+      payload.sheets.forEach(function (sh) {{
+        (sh.bom_groups || []).forEach(function (g) {{
+          var row = [g.type_code, g.family, g.description, g.count,
+            g.unlabeled_count, (g.tags || []).join("; ")].map(csvSafe);
+          if (multiSheet) row.unshift(csvSafe(sh.source));
+          lines.push(row.join(","));
+        }});
+      }});
+      download("bom_grouped.csv", lines.join("\\n"), "text/csv");
     }});
     btn("Download plc_io.csv", "Descargar plc_io.csv", function () {{
       var lines = [];

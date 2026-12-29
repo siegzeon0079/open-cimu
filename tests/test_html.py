@@ -137,7 +137,7 @@ def test_renderer_has_no_analysis_logic() -> None:
     """Thin-presentation contract: render_html must not import solver/xref/lint."""
     import open_cimu.render_html as rh
 
-    banned = ("logic_solver", "plc_xref", "lint", "analysis", "pneumatic_seq", "label_xref")
+    banned = ("logic_solver", "plc_xref", "lint", "analysis", "pneumatic_seq", "label_xref", "bom")
     with open(rh.__file__, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     for banned_module in banned:

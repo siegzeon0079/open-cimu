@@ -72,7 +72,7 @@ def _print_summary(dossier) -> None:
     )
     if dossier.pneumatic_sequence.notation:
         print(f"pneumatic sequence: {dossier.pneumatic_sequence.notation}")
-    print(f"xref labels: {counts['xref_labels']}")
+    print(f"xref labels: {counts['xref_labels']}  bom groups: {counts['bom_groups']}")
     print(
         f"findings: {counts['findings_error']} errors / "
         f"{counts['findings_warning']} warnings / {counts['findings_info']} info  "

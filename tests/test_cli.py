@@ -33,7 +33,7 @@ def test_version_prints_and_exits_zero(capsys) -> None:
     with pytest.raises(SystemExit) as excinfo:
         main(["--version"])
     assert excinfo.value.code == 0
-    assert capsys.readouterr().out.strip() == "open-cimu 0.6.0"
+    assert capsys.readouterr().out.strip() == "open-cimu 0.7.0"
 
 
 def test_inspect_human_summary(cad_file, capsys) -> None:
@@ -45,6 +45,7 @@ def test_inspect_human_summary(cad_file, capsys) -> None:
     assert "sheet: 400 x 400" in out
     assert "coils solved: 1/1" in out
     assert "xref labels: 4" in out
+    assert "bom groups:" in out
     assert "rung equations (Boolean / ST):" in out
     assert "Q1 := S1 AND K1;" in out
 

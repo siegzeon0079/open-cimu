@@ -4,7 +4,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 [English](README.md) | Español
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.6.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.6.0)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.7.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.7.0)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencias](https://img.shields.io/badge/dependencias-cero%20(stdlib)-16A34A)](#descripción-y-características-principales)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0F172A)](LICENSE)
@@ -24,14 +24,15 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 - **Motor de Lint Basado en Reglas (12 reglas):** Siete reglas de logica — entradas cableadas sin uso, salidas cableadas sin accionar, referencias de logica sin cablear, bobinas normales duplicadas, diferencias de mayusculas en etiquetas y solenoides compartidos entre cilindros — mas cinco reglas estructurales — pines flotantes, bobinas en cortocircuito (misma net o rung incondicional TRUE), rieles sin carga, etiquetas unicas duplicadas y colisiones de direcciones PLC — cada una una funcion independiente registrada en una tupla.
 - **Esquematicos SVG con Temas:** Hojas completas con dimensiones reales, rieles de alimentacion y cables codificados por color, glifos IEC 60617 nítidos para cada codigo mapeado y cajas delimitadoras etiquetadas para codigos no mapeados — tokens CSS ISA-101 Oscuro/Claro en todo el render.
 - **Tabla de Referencia Cruzada de Etiquetas (C2.2):** Indice puro `etiqueta -> nets -> componentes conectados` (`label_xref.py`) que agrupa reles/contactos multi-instancia sin distinguir mayusculas con ordenacion determinista, tarjeta filtrable DOM puro en `E/S del PLC`, conteo `xref labels` y exportacion `xref.csv` neutralizada contra formulas.
-- **Dossier HTML Interactivo ISA-101.01:** Diseno de 6 pestañas (`Esquemas`, `Componentes (BOM)`, `Netlist / Cables`, `E/S del PLC` + paneles de ecuaciones Booleanas/ST, Secuencia de Movimiento Neumatica y Referencia cruzada, `Diagnostico`, `Exportar` incl. `xref.csv` y `sequence.csv`), selector de hoja localizado para proyectos ZIP multihoja (cambia todas las pestañas y los KPIs del encabezado), prefijos de net entre hojas (`S1:+24V`, ...), tema Claro/Oscuro, selector `EN | ES` con mensajes de lint localizados, cabecera meta CSP restrictiva y neutralizacion de inyeccion de formulas CSV en cada exportacion (los CSV multihoja agregan columna `sheet`; los listados ST reciben encabezados por hoja).
+- **Agrupación BOM por Código de Tipo (C2.3):** Módulo puro `bom.py` que agrupa componentes por `type_code` con familia, descripción, cantidad, sin etiqueta y etiquetas únicas ordenadas (ordenado por `(-count, type_code)`), mostrado en la tarjeta `Resumen BOM por tipo` al inicio de la pestaña BOM y exportable mediante `bom_grouped.csv` neutralizado contra fórmulas.
+- **Dossier HTML Interactivo ISA-101.01:** Diseno de 6 pestañas (`Esquemas`, `Componentes (BOM)`, `Netlist / Cables`, `E/S del PLC` + paneles de ecuaciones Booleanas/ST, Secuencia de Movimiento Neumatica y Referencia cruzada, `Diagnostico`, `Exportar` incl. `bom_grouped.csv`, `xref.csv` y `sequence.csv`), selector de hoja localizado para proyectos ZIP multihoja (cambia todas las pestañas y los KPIs del encabezado), prefijos de net entre hojas (`S1:+24V`, ...), tema Claro/Oscuro, selector `EN | ES` con mensajes de lint localizados, cabecera meta CSP restrictiva y neutralizacion de inyeccion de formulas CSV en cada exportacion (los CSV multihoja agregan columna `sheet`; los listados ST reciben encabezados por hoja).
 - **Seguridad y Proteccion:** Limites de recursos acotados (`limits.py`) contra bombas zip y conteos de registros desbocados, defensa contra rupturas de script en payloads JSON, neutralizacion de formulas CSV (`csv_safe_cell()`) e inspeccion local 100% de solo lectura.
 
 ---
 
 ## Matriz de Formatos Soportados
 
-| Formato | Extension | Descripción | Estado `v0.6.0` |
+| Formato | Extension | Descripción | Estado `v0.7.0` |
 | :--- | :--- | :--- | :--- |
 | **Esquematico CADe_SIMU** | `.cad` | Flujo cp1252 de una linea `CADe_SIMU*` | Componentes, cables, nets, SVG y dossier completos |
 | **Esquematico CADe_SIMU** | *(ninguna)* | Flujo sin extension (detectado por magia) | Componentes, cables, nets, SVG y dossier completos |
@@ -43,7 +44,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 ### CLI Local
 ```bash
-open-cimu --version                    # open-cimu 0.6.0
+open-cimu --version                    # open-cimu 0.7.0
 open-cimu inspect ruta/proyecto.cad    # resumen legible (o archivo sin extension / .zip)
 open-cimu inspect ruta/proyecto --json
 open-cimu report ruta/proyecto.cad -o dossier.html --json-out project.json --csv-out bom.csv

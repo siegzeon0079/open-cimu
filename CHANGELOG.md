@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
+### Added
+- **C2.3 — BOM Grouping by Type Code (`bom.py`):** Pure module (imports only `model`) implementing `build_bom_groups()` to aggregate components by `type_code` with `family`, `description`, `count`, sorted unique `tags`, and `unlabeled_count`, sorted deterministically by `(-count, type_code)`.
+- **Model, Export & CLI:** Added `BomGroup` dataclass and `ProjectDossier.bom_groups` (`summary_counts()["bom_groups"]`), `export_bom_grouped_csv()` (formula-neutralized, optional `sheet` column for multi-sheet projects; existing `export_csv()` schema unchanged), and `bom groups: <N>` in `open-cimu inspect`.
+- **HTML Dossier:** Added pure-DOM, EN/ES-localized `BOM Summary by Type Code` / `Resumen BOM por tipo` card at the top of the BOM tab (`Type | Family | Qty | Unlabeled | Tags`), `Download bom_grouped.csv` button in `Export`, and `"bom"` in the thin-renderer DAG guard test.
+
+### Changed
+- Version bumped to `0.7.0`; `README.md`, `README.es.md`, and `docs/TODO.md` synced for C2.3.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added
