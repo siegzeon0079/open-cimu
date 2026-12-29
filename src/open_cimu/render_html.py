@@ -139,6 +139,7 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
 <body>
 <header>
   <h1>{html_mod.escape(title)}</h1>
+  <div class="kpis hdr-kpis" id="kpis"></div>
   <div class="hdr-right">
     <select id="sheet-select" class="sheet-select" aria-label="Sheet selector"></select>
     <span class="badge badge-info" data-en="Local-only inspector" data-es="Inspector solo local">Local-only inspector</span>
@@ -152,7 +153,6 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
 {tabs_html}
 </div>
 <main>
-  <div class="kpis" id="kpis"></div>
   <div id="schematics-wrap">{svg_blocks}</div>
   <div id="logic-svg-store" style="display:none">{logic_store_html}</div>
   {panels_html}
