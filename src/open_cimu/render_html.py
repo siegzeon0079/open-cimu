@@ -20,6 +20,7 @@ import html as html_mod
 import json
 
 from open_cimu import __version__
+from open_cimu.logic_svg import render_logic_svgs
 from open_cimu.model import ProjectDossier
 from open_cimu.render_svg import render_sheet_svg
 
@@ -86,6 +87,15 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
             f'<div class="sheet-body">{render_sheet_svg(d, embed=True)}</div></div>'
         )
     svg_blocks = "\n".join(svg_parts)
+    logic_store_parts: list[str] = []
+    for i, d in enumerate(dossiers):
+        lad_svgs = "".join(render_logic_svgs(d.equations, mode="lad"))
+        fbd_svgs = "".join(render_logic_svgs(d.equations, mode="fbd"))
+        logic_store_parts.append(
+            f'<div data-logic-sheet="{i}" data-logic-mode="lad">{lad_svgs}</div>'
+            f'<div data-logic-sheet="{i}" data-logic-mode="fbd">{fbd_svgs}</div>'
+        )
+    logic_store_html = "\n".join(logic_store_parts)
     tabs_html = "\n".join(
         f'<button class="tab-btn{" active" if i == 0 else ""}" data-tab="{tid}" '
         f'data-en="{en}" data-es="{es}">{en}</button>'
@@ -187,6 +197,11 @@ td.num, th.num {{ font-variant-numeric:tabular-nums; }}
 .st-well {{ background:#F1F3F6; color:#1E242B; font-family:ui-monospace,"Cascadia Code",Consolas,monospace;
  font-size:13px; line-height:1.5; padding:12px 14px; margin:0; overflow-x:auto; white-space:pre; }}
 [data-theme="dark"] .st-well {{ background:#161A20; color:#E2E6EC; }}
+.logic-svg-list {{ padding:10px 12px; overflow-x:auto; }}
+.logic-svg {{ max-width:100%; height:auto; display:block; margin:0 0 10px;
+ border:1px solid var(--border); border-radius:4px; }}
+.logic-svg:last-child {{ margin-bottom:0; }}
+.logic-svg.wide-svg {{ max-width:none; }}
 .export-btns {{ display:flex; gap:10px; flex-wrap:wrap; padding:14px; align-items:center; }}
 .export-btns button {{ padding:5px 10px; }}
 .btn-primary {{ background:#2563EB; border-color:#2563EB; color:#FFFFFF; }}
@@ -216,6 +231,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
 <main>
   <div class="kpis" id="kpis"></div>
   <div id="schematics-wrap">{svg_blocks}</div>
+  <div id="logic-svg-store" style="display:none">{logic_store_html}</div>
   {panels_html}
 </main>
 <footer data-en="open-cimu - clean-room CADe_SIMU inspector (MIT). Not affiliated with the CADe_SIMU author. Read-only offline inspection only." data-es="open-cimu - inspector clean-room de CADe_SIMU (MIT). Sin afiliacion con el autor de CADe_SIMU. Solo inspeccion offline de lectura.">open-cimu - clean-room CADe_SIMU inspector (MIT). Not affiliated with the CADe_SIMU author. Read-only offline inspection only.</footer>
@@ -229,6 +245,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
   var activeIdx = 0;
   var lang = "en";
   var activeTab = "schematics";
+  var logicMode = "lad";
 
   function sheet() {{ return payload.sheets[activeIdx]; }}
   function el(tag, cls, text) {{
@@ -399,11 +416,37 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
       t1.dataset.en = "Boolean / ST Rung Equations";
       t1.dataset.es = "Ecuaciones de Rung Booleanas / ST";
       head.appendChild(t1);
-      head.appendChild(el("span", "pill", eqs.length + " / " + (sheet().equations || []).length));
+      var controls = el("div", "hdr-right");
+      var seg = el("div", "seg");
+      var btnLad = el("button", logicMode === "lad" ? "active" : "", "LAD");
+      var btnFbd = el("button", logicMode === "fbd" ? "active" : "", "FBD");
+      seg.appendChild(btnLad);
+      seg.appendChild(btnFbd);
+      controls.appendChild(seg);
+      controls.appendChild(el("span", "pill", eqs.length + " / " + (sheet().equations || []).length));
+      head.appendChild(controls);
       card.appendChild(head);
       var well = el("pre", "st-well");
       well.textContent = eqs.map(function (e) {{ return e.st; }}).join("\\n");
       card.appendChild(well);
+      var svgList = el("div", "logic-svg-list");
+      function refreshLogicSvgs() {{
+        btnLad.classList.toggle("active", logicMode === "lad");
+        btnFbd.classList.toggle("active", logicMode === "fbd");
+        var src = document.querySelector(
+          '#logic-svg-store [data-logic-sheet="' + activeIdx + '"][data-logic-mode="' + logicMode + '"]'
+        );
+        svgList.replaceChildren();
+        if (src) {{
+          Array.prototype.forEach.call(src.children, function (node) {{
+            svgList.appendChild(node.cloneNode(true));
+          }});
+        }}
+      }}
+      btnLad.addEventListener("click", function () {{ logicMode = "lad"; refreshLogicSvgs(); }});
+      btnFbd.addEventListener("click", function () {{ logicMode = "fbd"; refreshLogicSvgs(); }});
+      refreshLogicSvgs();
+      card.appendChild(svgList);
       wrap.appendChild(card);
     }}
     var links = sheet().pneumatic_links || [];
