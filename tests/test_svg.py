@@ -133,6 +133,112 @@ def test_svg_unmapped_fallback_bounding_box() -> None:
     assert ">#77777<" in svg
 
 
+def test_svg_viewbox_expands_when_content_overflows_sheet() -> None:
+    """v0.9.9: overflowing content grows the viewBox (+6-unit pad) so
+    schematics that exceed the declared sheet are never cropped."""
+    records = [
+        # box right edge lands at x=312 on a 279-wide sheet (overflow)
+        component(1, "10050", label="K1", x=300, y=200, bx=-3, by=-9, w=15, h=9),
+        # wire below the 210-tall sheet (overflow on the other axis)
+        wire(2, x=0, y=250, x2=50, y2=250, net=1),
+    ]
+    _dossier, svg = _svg(records, width=279, height=210)
+    root = ET.fromstring(svg)
+    # eff_w = 312 + 6 pad, eff_h = 250 + 6 pad
+    assert float(root.attrib["width"]) == (312 + 6) * 4 + 32
+    assert float(root.attrib["height"]) == (250 + 6) * 4 + 32 + 44
+    vb = [float(v) for v in root.attrib["viewBox"].split()]
+    assert vb == [0.0, 0.0, (312 + 6) * 4 + 32, (250 + 6) * 4 + 32 + 44]
+    # the sheet frame itself is drawn on the expanded bounds (no clipping)
+    frame = [r for r in root.iter("{http://www.w3.org/2000/svg}rect") if r.get("class") == "sheet-frame"]
+    assert len(frame) == 1
+    assert float(frame[0].get("width")) == (312 + 6) * 4
+    assert float(frame[0].get("height")) == (250 + 6) * 4
+
+
+def test_svg_viewbox_unchanged_when_content_fits_sheet() -> None:
+    """Content inside the declared sheet keeps byte-for-byte sheet geometry."""
+    records = [
+        component(1, "10050", label="K1", x=260, y=200, bx=-3, by=-9, w=15, h=9),
+        wire(2, x=0, y=205, x2=50, y2=205, net=1),
+    ]
+    _, svg = _svg(records, width=279, height=210)
+    root = ET.fromstring(svg)
+    assert float(root.attrib["width"]) == 279 * 4 + 32  # no pad, no growth
+    assert float(root.attrib["height"]) == 210 * 4 + 32 + 44
+
+
+def test_svg_pe_wire_renders_dashed_pe_role() -> None:
+    """4010 protective-earth wires render with the dedicated .wire-pe role."""
+    records = [
+        wire(1, x=10, y=10, x2=10, y2=40, net=5, code="4010"),
+        wire(2, x=20, y=10, x2=30, y2=10, net=6, code="4018"),
+    ]
+    dossier, svg = _svg(records)
+    assert 'class="wire-pe"' in svg
+    assert ".wire-pe{" in svg and "stroke-dasharray:5 3" in svg
+    # 4010 parses as a PE wire, not an unmapped component
+    pe = [w for w in dossier.wires if w.type_code == "4010"]
+    assert len(pe) == 1 and pe[0].role == "pe"
+
+
+def test_svg_renders_all_new_iec_families_without_fallback() -> None:
+    """Representative records of every v0.9.9 catalog family render crisp
+    IEC glyphs (never the dashed fallback box) and parse as mapped codes."""
+    records = [
+        component(1, "1000", label="-M", extra="##U1#V1#W1#PE####", x=30, y=30, bx=-12, by=-6, w=24, h=24),
+        component(2, "1001", label="M1", extra="##U1#V1#W1#PE#W2#U2#V2#", x=100, y=30, bx=-12, by=-6, w=24, h=27),
+        component(3, "2001", label="KM1", extra="##1#3#5#2#4#6##", x=30, y=90, bx=-12, by=-3, w=18, h=15),
+        component(4, "2006", label="KM1", extra="##1#2######", x=100, y=90, bx=-3, by=-6, w=15, h=12),
+        component(5, "3005", label="-X", extra="#########", x=30, y=140, bx=-12, by=-9, w=24, h=3),
+        component(6, "5000", label="F21", extra="##1#2######", x=30, y=170, bx=-3, by=-6, w=15, h=12),
+        component(7, "5003", label="F1", extra="##1#3#5#2#4#6##", x=100, y=170, bx=-12, by=-3, w=18, h=15),
+        component(8, "6007", label="F7", extra="##1#3#5#2#4#6##", x=170, y=170, bx=-15, by=-3, w=21, h=15),
+        component(9, "7000", label="K1", extra="##13#14######", x=30, y=210, bx=-12, by=-3, w=6, h=15),
+        component(10, "7004", label="T1", extra="##67#68######", x=60, y=210, bx=-12, by=-3, w=6, h=15),
+        component(11, "7006", label="KT1", extra="##15#17#16#18####", x=90, y=210, bx=-15, by=-3, w=15, h=15),
+        component(12, "8001", label="S0", extra="#Stop#11#12######", x=130, y=210, bx=-18, by=-3, w=6, h=15),
+        component(13, "8017", label="F7", extra="##95#96######", x=160, y=210, bx=-18, by=-3, w=6, h=15),
+        component(14, "9000", label="K1", extra="##A1#A2######", x=200, y=210, bx=-15, by=-3, w=9, h=15),
+        component(15, "9004", label="T1", extra="##A1#A2#0#3####", x=230, y=210, bx=-15, by=-3, w=9, h=15),
+        component(16, "9005", label="T4", extra="##A1#A2#0#6####", x=260, y=210, bx=-15, by=-3, w=9, h=15),
+        # graphics / annotations: no glyph, no fallback box either
+        component(17, "1", label="", extra="##########", x=10, y=10),
+        component(18, "8", label="NOTE", extra="#########", x=10, y=15),
+    ]
+    dossier, svg = _svg(records, width=500, height=400)
+    ET.fromstring(svg)
+    assert 'class="fallback"' not in svg
+    # mapped: none of the new codes raise the unmapped-code lint warning
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+    # representative glyph content per family
+    for expect in (
+        ">M<", ">3~<", ">U1<", ">PE<",  # motors
+        ">KM1<", ">F1<", ">F7<",  # contactors / protection
+        ">L1<", ">L2<", ">L3<",  # 3-phase rail
+        ">K1<", ">T1<", ">KT1<", ">S0<",  # contacts / pushbutton
+        ">95<", ">96<",  # thermal overload NC
+        ">A1<", ">A2<",  # coils
+        ">NOTE<",  # annotation text renders subtly
+    ):
+        assert expect in svg, expect
+
+
+def test_svg_annotation_and_graphic_codes_skip_fallback_box() -> None:
+    """Empty `0` graphic markers render nothing; annotations stay subtle."""
+    records = [
+        component(1, "8", label="", extra="### 0# 0# 0#", x=10, y=10),
+        component(2, "1", label="0", extra="##########", x=10, y=20),
+        component(3, "8", label="TITLE", extra="#########", x=10, y=30),
+    ]
+    dossier, svg = _svg(records)
+    ET.fromstring(svg)
+    assert 'class="fallback"' not in svg
+    assert ">TITLE<" in svg
+    # graphics / annotations are never flagged as unmapped electrical codes
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+
+
 def test_svg_standalone_vs_embed_palette() -> None:
     records = [component(1, "10050", label="K1")]
     dossier = parse_stream("s.cad", build_stream(records))

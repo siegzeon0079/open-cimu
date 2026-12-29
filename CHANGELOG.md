@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-29
+
+### Fixed
+- **CSP-Safe Save/Copy PNG:** `svgToCanvas` now feeds the serialized SVG to the rasterizer as a `data:image/svg+xml;charset=utf-8,` URL (via `encodeURIComponent`) instead of a `blob:` URL, which the dossier CSP `img-src data:` silently blocked — Save PNG and Copy PNG work again without relaxing the CSP meta header. A failed save now flashes `Save failed` / `Fallo al guardar` on the clicked button instead of failing silently.
+- **Auto-Expanded SVG `viewBox`:** Schematic content overflowing the declared sheet bounds (components or wires placed beyond `sheet.width`/`sheet.height`) now grows the emitted `width`/`height`/`viewBox` and the `.sheet-frame` — with a 6-unit right/bottom pad only on the overflowing axis — so oversized schematics are never cropped in `Fit` or `100%` mode. Sheets whose content fits keep their exact declared geometry byte-for-byte.
+
+### Added
+- **23 Verified Electromechanical / PE / Annotation Codes:** The type-code catalog grows from 30 to 53 verified codes: 3-phase motors (`1000` U1/V1/W1/PE, `1001` star-delta 6-terminal), contactor main contacts (`2001` 3-pole, `2006` 1-pole), the 3-phase supply rail (`3005` L1/L2/L3/PE), PE wire (`4010`, dashed `.wire-pe`), fuses (`5000`, `5003`), thermal overload relay (`6007`), auxiliary and timer contacts (`7000`/`7001`/`7004`/`7005`/`7006`/`7008`/`7009`), pushbutton NC (`8001`), thermal overload NC (`8017`, 95/96), and coils (`9000` contactor, `9004` TON X-box, `9005` TOF filled-box) — each rendered as a crisp IEC 60617 vector symbol, plus non-electrical graphics/annotations (`1`/`8`) that never draw a fallback box and never raise unmapped-code lint warnings.
+
+### Changed
+- Version bumped to `0.9.9`.
+
 ## [0.9.8] - 2026-12-29
 
 ### Fixed
