@@ -12,11 +12,13 @@ from open_cimu.analysis import analyze_dossier
 from open_cimu.export import (
     BOM_CSV_HEADER,
     PLC_IO_CSV_HEADER,
+    XREF_CSV_HEADER,
     csv_safe_cell,
     export_csv,
     export_json,
     export_plc_io_csv,
     export_st,
+    export_xref_csv,
 )
 from open_cimu.parser_cad import parse_stream
 
@@ -91,3 +93,41 @@ def test_plc_io_csv_neutralizes_labels() -> None:
     dossier = analyze_dossier(parse_stream("dash.cad", stream))
     text = export_csv(dossier)
     assert "'-ev1" in text
+
+
+def test_export_xref_csv_single_sheet_schema() -> None:
+    dossier = analyze_dossier(parse_stream("latch.cad", latching_project()))
+    text = export_xref_csv(dossier)
+    rows = list(csv.reader(io.StringIO(text)))
+    assert tuple(rows[0]) == XREF_CSV_HEADER
+    assert rows[0][0] == "label"  # no sheet column for single-sheet projects
+    # labels starting with '-' (like the -X rails) are formula-neutralized
+    labels = {row[0].lstrip("'") for row in rows[1:]}
+    assert labels == {"-X", "S1", "K1", "Q1"}
+    by_label = {row[0].lstrip("'"): row for row in rows[1:]}
+    assert by_label["-X"][0] == "'-X"  # the apostrophe prefix is preserved
+    # list columns are joined with "; " (K1 net names + connected labels)
+    assert by_label["K1"][2] == "ladder"
+    assert "S1" in by_label["K1"][5] and "Q1" in by_label["K1"][5]
+
+
+def test_export_xref_csv_multi_sheet_sheet_column() -> None:
+    d1 = analyze_dossier(parse_stream("one.cad", latching_project()))
+    d2 = analyze_dossier(parse_stream("two.cad", latching_project()))
+    text = export_xref_csv([d1, d2])
+    rows = list(csv.reader(io.StringIO(text)))
+    assert rows[0][0] == "sheet"
+    assert rows[0][1:] == list(XREF_CSV_HEADER)
+    assert {row[0] for row in rows[1:]} == {"one.cad", "two.cad"}
+
+
+def test_export_xref_csv_neutralizes_formula_labels() -> None:
+    stream = build_stream(
+        [
+            component(1, "9003", label="=SUM(A1:A2)", extra="##A1#A2######", x=48, y=180, bx=-15, by=-3, w=9, h=15),
+        ]
+    )
+    dossier = analyze_dossier(parse_stream("evil.cad", stream))
+    text = export_xref_csv(dossier)
+    rows = list(csv.reader(io.StringIO(text)))
+    assert rows[1][0] == "'=SUM(A1:A2)"

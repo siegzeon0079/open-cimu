@@ -15,7 +15,7 @@ from pathlib import Path
 from open_cimu import __version__
 from open_cimu.analysis import analyze_streams
 from open_cimu.detector import find_cad_streams
-from open_cimu.export import export_bundle_json, export_csv
+from open_cimu.export import export_bundle_json, export_csv, export_xref_csv
 from open_cimu.limits import LimitExceededError
 from open_cimu.render_html import render_dossier_html
 
@@ -42,6 +42,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_report.add_argument("-o", "--out", required=True, help="output .html dossier path")
     p_report.add_argument("--json-out", help="optional project JSON export path")
     p_report.add_argument("--csv-out", help="optional BOM CSV export path")
+    p_report.add_argument("--xref-csv", help="optional label cross-reference CSV export path")
     return parser
 
 
@@ -71,6 +72,7 @@ def _print_summary(dossier) -> None:
     )
     if dossier.pneumatic_sequence.notation:
         print(f"pneumatic sequence: {dossier.pneumatic_sequence.notation}")
+    print(f"xref labels: {counts['xref_labels']}  bom groups: {counts['bom_groups']}")
     print(
         f"findings: {counts['findings_error']} errors / "
         f"{counts['findings_warning']} warnings / {counts['findings_info']} info  "
@@ -128,6 +130,10 @@ def main(argv: list[str] | None = None) -> int:
             csv_path = Path(args.csv_out)
             csv_path.write_text(export_csv(dossiers), encoding="utf-8")
             print(f"wrote {csv_path}")
+        if args.xref_csv:
+            xref_path = Path(args.xref_csv)
+            xref_path.write_text(export_xref_csv(dossiers), encoding="utf-8")
+            print(f"wrote {xref_path}")
         return 0
 
     parser.error(f"unknown command: {args.command}")

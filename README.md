@@ -4,7 +4,7 @@ Pure-Python offline inspector & ISA-101.01 visualizer for CADe_SIMU schematics a
 
 English | [Español](README.es.md)
 
-[![Version](https://img.shields.io/badge/version-v0.4.1-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.4.1)
+[![Version](https://img.shields.io/badge/version-v0.7.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.7.0)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-16A34A)](#overview--key-features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0F172A)](LICENSE)
@@ -21,16 +21,18 @@ English | [Español](README.es.md)
 - **Ladder/FBD Rung Boolean & ST Solver:** Every coil (`=`/`S`/`R`) is solved by strict Right-to-Left backtracking through contacts, FBD gates, and TON timers to the `+24V` rail, with memoization, a cycle guard, and a block handler registry for future blocks (`TOF`, `CTU`, `CTD`, `NOT`, `XOR`). Output is deterministic IEC 61131-3 ST / Boolean text, ordered by coil position.
 - **PLC I/O & Pneumatic Cross-Reference:** LOGO! and S7-1200 terminals are traced to wired field devices and cross-referenced against contact usage and coil drivers; limit switches and solenoids link to their pneumatic cylinders by tag subfields (extend / retract / retracted / extended sensor roles).
 - **Pneumatic Sequence of Motion (C1.4):** Decodes cylinder valve modes (`0` = monostable 3/2, `1` = monostable 5/2, `6` = bistable 5/2) so stale tail fields never link as retract solenoids, and simulates solved PLC equations via a safe recursive-descent Boolean evaluator (zero `eval()`) to emit clean `A+`/`A-` motion tables (leading `-` normalized on IEC tags like `-A`), cycle detection, and formula-neutralized `sequence.csv` export.
-- **Rule-Based Lint Engine:** Seven independent rules — unused wired inputs, undriven wired outputs, unwired logic references, duplicate normal coils, tag case mismatches, and solenoids shared across cylinders — each a small function registered in one tuple.
+- **Rule-Based Lint Engine (12 rules):** Seven logic rules — unused wired inputs, undriven wired outputs, unwired logic references, duplicate normal coils, tag case mismatches, and solenoids shared across cylinders — plus five structural rules — floating pins, shorted coils (same-net or unconditional TRUE rungs), rails without loads, duplicate unique-tag labels, and PLC address collisions — each a small independent function registered in one tuple.
 - **Theme-Aware SVG Schematics:** Full-sheet schematics on real sheet dimensions with color-coded power rails and wires, crisp IEC 60617 glyphs for every mapped code, and clean labeled bounding-box fallbacks for unmapped codes — Dark/Light ISA-101 CSS tokens throughout.
-- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Schematics`, `Components (BOM)`, `Netlist / Wires`, `PLC I/O` + Boolean/ST equations and Pneumatic Sequence of Motion panel, `Lint`, `Export` incl. `sequence.csv`), a localized per-sheet selector for multi-sheet ZIP projects (switching every tab and the header KPIs), cross-sheet net prefixing (`S1:+24V`, ...), Light/Dark theme toggle, `EN | ES` language toggle with localized lint messages, restrictive CSP meta header, and CSV formula neutralization in every export (multi-sheet CSVs add a `sheet` column; ST listings get per-sheet headers).
+- **Label Cross-Reference Table (C2.2):** Pure `label -> nets -> connected components` index (`label_xref.py`) grouping multi-instance relays/contacts case-insensitively with deterministic sorting, filterable pure-DOM card in `PLC I/O`, `xref labels` summary count, and formula-neutralized `xref.csv` export.
+- **BOM Grouping by Type Code (C2.3):** Pure `bom.py` aggregator grouping components by `type_code` with family, description, quantity, unlabeled count, and sorted unique tags (sorted by `(-count, type_code)`), rendered as a `BOM Summary by Type Code` card at the top of the BOM tab and exported via formula-neutralized `bom_grouped.csv`.
+- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Schematics`, `Components (BOM)`, `Netlist / Wires`, `PLC I/O` + Boolean/ST equations, Pneumatic Sequence of Motion, and Label Cross-Reference panels, `Lint`, `Export` incl. `bom_grouped.csv`, `xref.csv`, and `sequence.csv`), a localized per-sheet selector for multi-sheet ZIP projects (switching every tab and the header KPIs), cross-sheet net prefixing (`S1:+24V`, ...), Light/Dark theme toggle, `EN | ES` language toggle with localized lint messages, restrictive CSP meta header, and CSV formula neutralization in every export (multi-sheet CSVs add a `sheet` column; ST listings get per-sheet headers).
 - **Security & Safety:** Bounded resource limits (`limits.py`) against zip bombs and runaway record counts, JSON payload script-breakout defense, CSV formula neutralization (`csv_safe_cell()`), and 100% local read-only inspection.
 
 ---
 
 ## Supported Format Matrix
 
-| Format | Extension | Description | `v0.4.1` Status |
+| Format | Extension | Description | `v0.7.0` Status |
 | :--- | :--- | :--- | :--- |
 | **CADe_SIMU schematic** | `.cad` | Single-line cp1252 `CADe_SIMU*` stream | Full components, wires, nets, SVG, dossier |
 | **CADe_SIMU schematic** | *(none)* | Extensionless stream (magic-sniffed) | Full components, wires, nets, SVG, dossier |
@@ -42,7 +44,7 @@ English | [Español](README.es.md)
 
 ### Local CLI
 ```bash
-open-cimu --version                    # open-cimu 0.4.1
+open-cimu --version                    # open-cimu 0.7.0
 open-cimu inspect path/to/project.cad  # human summary (or extensionless file / .zip)
 open-cimu inspect path/to/project --json
 open-cimu report path/to/project.cad -o dossier.html --json-out project.json --csv-out bom.csv

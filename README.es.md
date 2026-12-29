@@ -4,7 +4,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 [English](README.md) | Español
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.4.1-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.4.1)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.7.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.7.0)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencias](https://img.shields.io/badge/dependencias-cero%20(stdlib)-16A34A)](#descripción-y-características-principales)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0F172A)](LICENSE)
@@ -21,16 +21,18 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 - **Solver Booleano / ST de Rungs Ladder/FBD:** Cada bobina (`=`/`S`/`R`) se resuelve por retrotrazado estricto de derecha a izquierda a traves de contactos, puertas FBD y temporizadores TON hasta el riel `+24V`, con memoizacion, guarda de ciclos y un registro de manejadores de bloques para bloques futuros (`TOF`, `CTU`, `CTD`, `NOT`, `XOR`). La salida es texto ST / Booleano IEC 61131-3 deterministico, ordenado por posicion de bobina.
 - **Referencia Cruzada E/S PLC y Neumatica:** Los terminales LOGO! y S7-1200 se trazan hasta los dispositivos de campo cableados y se referencian cruzadamente contra el uso de contactos y los accionadores de bobinas; los finales de carrera y solenoides se vinculan a sus cilindros neumaticos por subcampos de etiqueta (roles extender / retraer / retraido / extendido).
 - **Secuencia de Movimiento Neumatica (C1.4):** Decodifica los modos de valvula de los cilindros (`0` = monoestable 3/2, `1` = monoestable 5/2, `6` = biestable 5/2) para evitar que campos residuales se vinculen como solenoides de retroceso, y simula las ecuaciones PLC resueltas con un evaluador Booleano seguro por descenso recursivo (cero `eval()`) para generar tablas limpias de movimiento `A+`/`A-` (normalizando guiones iniciales `-` en etiquetas IEC como `-A`), deteccion de ciclos y exportacion `sequence.csv` neutralizada contra formulas.
-- **Motor de Lint Basado en Reglas:** Siete reglas independientes — entradas cableadas sin uso, salidas cableadas sin accionar, referencias de logica sin cablear, bobinas normales duplicadas, diferencias de mayusculas en etiquetas y solenoides compartidos entre cilindros — cada una una funcion pequena registrada en una tupla.
+- **Motor de Lint Basado en Reglas (12 reglas):** Siete reglas de logica — entradas cableadas sin uso, salidas cableadas sin accionar, referencias de logica sin cablear, bobinas normales duplicadas, diferencias de mayusculas en etiquetas y solenoides compartidos entre cilindros — mas cinco reglas estructurales — pines flotantes, bobinas en cortocircuito (misma net o rung incondicional TRUE), rieles sin carga, etiquetas unicas duplicadas y colisiones de direcciones PLC — cada una una funcion independiente registrada en una tupla.
 - **Esquematicos SVG con Temas:** Hojas completas con dimensiones reales, rieles de alimentacion y cables codificados por color, glifos IEC 60617 nítidos para cada codigo mapeado y cajas delimitadoras etiquetadas para codigos no mapeados — tokens CSS ISA-101 Oscuro/Claro en todo el render.
-- **Dossier HTML Interactivo ISA-101.01:** Diseno de 6 pestañas (`Esquemas`, `Componentes (BOM)`, `Netlist / Cables`, `E/S del PLC` + panel de ecuaciones Booleanas/ST y Secuencia de Movimiento Neumatica, `Diagnostico`, `Exportar` incl. `sequence.csv`), selector de hoja localizado para proyectos ZIP multihoja (cambia todas las pestañas y los KPIs del encabezado), prefijos de net entre hojas (`S1:+24V`, ...), tema Claro/Oscuro, selector `EN | ES` con mensajes de lint localizados, cabecera meta CSP restrictiva y neutralizacion de inyeccion de formulas CSV en cada exportacion (los CSV multihoja agregan columna `sheet`; los listados ST reciben encabezados por hoja).
+- **Tabla de Referencia Cruzada de Etiquetas (C2.2):** Indice puro `etiqueta -> nets -> componentes conectados` (`label_xref.py`) que agrupa reles/contactos multi-instancia sin distinguir mayusculas con ordenacion determinista, tarjeta filtrable DOM puro en `E/S del PLC`, conteo `xref labels` y exportacion `xref.csv` neutralizada contra formulas.
+- **Agrupación BOM por Código de Tipo (C2.3):** Módulo puro `bom.py` que agrupa componentes por `type_code` con familia, descripción, cantidad, sin etiqueta y etiquetas únicas ordenadas (ordenado por `(-count, type_code)`), mostrado en la tarjeta `Resumen BOM por tipo` al inicio de la pestaña BOM y exportable mediante `bom_grouped.csv` neutralizado contra fórmulas.
+- **Dossier HTML Interactivo ISA-101.01:** Diseno de 6 pestañas (`Esquemas`, `Componentes (BOM)`, `Netlist / Cables`, `E/S del PLC` + paneles de ecuaciones Booleanas/ST, Secuencia de Movimiento Neumatica y Referencia cruzada, `Diagnostico`, `Exportar` incl. `bom_grouped.csv`, `xref.csv` y `sequence.csv`), selector de hoja localizado para proyectos ZIP multihoja (cambia todas las pestañas y los KPIs del encabezado), prefijos de net entre hojas (`S1:+24V`, ...), tema Claro/Oscuro, selector `EN | ES` con mensajes de lint localizados, cabecera meta CSP restrictiva y neutralizacion de inyeccion de formulas CSV en cada exportacion (los CSV multihoja agregan columna `sheet`; los listados ST reciben encabezados por hoja).
 - **Seguridad y Proteccion:** Limites de recursos acotados (`limits.py`) contra bombas zip y conteos de registros desbocados, defensa contra rupturas de script en payloads JSON, neutralizacion de formulas CSV (`csv_safe_cell()`) e inspeccion local 100% de solo lectura.
 
 ---
 
 ## Matriz de Formatos Soportados
 
-| Formato | Extension | Descripción | Estado `v0.4.1` |
+| Formato | Extension | Descripción | Estado `v0.7.0` |
 | :--- | :--- | :--- | :--- |
 | **Esquematico CADe_SIMU** | `.cad` | Flujo cp1252 de una linea `CADe_SIMU*` | Componentes, cables, nets, SVG y dossier completos |
 | **Esquematico CADe_SIMU** | *(ninguna)* | Flujo sin extension (detectado por magia) | Componentes, cables, nets, SVG y dossier completos |
@@ -42,7 +44,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 ### CLI Local
 ```bash
-open-cimu --version                    # open-cimu 0.4.1
+open-cimu --version                    # open-cimu 0.7.0
 open-cimu inspect ruta/proyecto.cad    # resumen legible (o archivo sin extension / .zip)
 open-cimu inspect ruta/proyecto --json
 open-cimu report ruta/proyecto.cad -o dossier.html --json-out project.json --csv-out bom.csv

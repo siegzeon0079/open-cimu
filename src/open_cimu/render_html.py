@@ -190,6 +190,10 @@ td.num, th.num {{ font-variant-numeric:tabular-nums; }}
 .export-btns {{ display:flex; gap:10px; flex-wrap:wrap; padding:14px; align-items:center; }}
 .export-btns button {{ padding:5px 10px; }}
 .btn-primary {{ background:#2563EB; border-color:#2563EB; color:#FFFFFF; }}
+.xref-filter {{ font-family:inherit; font-size:12px; font-weight:600; padding:4px 10px;
+ border-radius:4px; border:1px solid var(--border); background:var(--bg-elevated);
+ color:var(--ink-primary); min-width:260px; }}
+.xref-filter:focus-visible {{ outline:2px solid #2563EB; }}
 footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-secondary);
  background:var(--bg-surface); border-top:1px solid var(--border); }}
 </style>
@@ -331,14 +335,35 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
   }}
 
   function renderComponents() {{
+    var wrap = el("div");
+    var groups = sheet().bom_groups || [];
+    var gCard = el("div", "card");
+    var gHead = el("div", "card-head");
+    var gTitle = el("span", "card-title", "BOM Summary by Type Code");
+    gTitle.dataset.en = "BOM Summary by Type Code";
+    gTitle.dataset.es = "Resumen BOM por tipo";
+    gHead.appendChild(gTitle);
+    gHead.appendChild(el("span", "pill", groups.length));
+    gCard.appendChild(gHead);
+    var gRows = groups.map(function (g) {{
+      return [g.type_code, g.family, g.count, g.unlabeled_count,
+        (g.tags || []).join("; ") || "-"];
+    }});
+    if (!gRows.length) {{
+      gRows = [["-", "-", 0, 0, "-"]];
+    }}
+    gCard.appendChild(table(["Type", "Family", "Qty", "Unlabeled", "Tags"],
+      gRows, ["Type", "Tags"]));
+    wrap.appendChild(gCard);
     var rows = sheet().components.map(function (c) {{
       return [c.rec_id, c.type_code, c.label, c.description,
         c.x, c.y, c.w, c.h, c.net1, c.net2,
         {{__badge: true, sev: c.mapped ? "info" : "warning",
           text: c.mapped ? "MAPPED" : "UNMAPPED"}}];
     }});
-    return table(["rec_id", "type_code", "label", "description", "x", "y", "w", "h",
-      "net1", "net2", "status"], rows, ["type_code", "label", "x", "y"]);
+    wrap.appendChild(table(["rec_id", "type_code", "label", "description", "x", "y", "w", "h",
+      "net1", "net2", "status"], rows, ["type_code", "label", "x", "y"]));
+    return wrap;
   }}
 
   function renderNetlist() {{
@@ -427,7 +452,49 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
       }}
       wrap.appendChild(card3);
     }}
+    wrap.appendChild(renderXrefCard());
     return wrap;
+  }}
+
+  function renderXrefCard() {{
+    var rowsAll = sheet().xref || [];
+    var card = el("div", "card");
+    var head = el("div", "card-head");
+    var title = el("span", "card-title", "Label Cross-Reference");
+    title.dataset.en = "Label Cross-Reference";
+    title.dataset.es = "Referencia cruzada";
+    head.appendChild(title);
+    head.appendChild(el("span", "pill", rowsAll.length));
+    var filter = el("input", "xref-filter");
+    filter.type = "text";
+    filter.dataset.phEn = "Filter labels, nets, connections...";
+    filter.dataset.phEs = "Filtrar etiquetas, nets, conexiones...";
+    filter.placeholder = filter.dataset.phEn;
+    filter.setAttribute("aria-label", "Cross-reference filter");
+    head.appendChild(filter);
+    card.appendChild(head);
+    var body = el("div");
+    card.appendChild(body);
+    function rebuild() {{
+      var q = filter.value.trim().toLowerCase();
+      var rows = rowsAll.filter(function (x) {{
+        if (!q) return true;
+        var hay = (x.label + " " + x.families.join(" ") + " " + x.type_codes.join(" ")
+          + " " + x.nets.join(" ") + " " + x.connected_labels.join(" ")).toLowerCase();
+        return hay.indexOf(q) >= 0;
+      }}).map(function (x) {{
+        return [x.label, x.component_count, x.families.join("; "),
+          x.nets.join("; ") || "-", x.connected_labels.join("; ") || "-"];
+      }});
+      if (!rows.length) {{
+        rows = [["-", 0, "-", "-", "-"]];
+      }}
+      body.replaceChildren(table(["label", "count", "families", "nets", "connected labels"],
+        rows, ["label", "nets", "connected labels"]));
+    }}
+    filter.addEventListener("input", rebuild);
+    rebuild();
+    return card;
   }}
 
   function renderLint() {{
@@ -495,6 +562,22 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
       }});
       download("bom.csv", lines.join("\\n"), "text/csv");
     }});
+    btn("Download bom_grouped.csv", "Descargar bom_grouped.csv", function () {{
+      var lines = [];
+      if (multiSheet) lines.push(["sheet", "type_code", "family", "description",
+        "count", "unlabeled_count", "tags"].join(","));
+      else lines.push(["type_code", "family", "description", "count",
+        "unlabeled_count", "tags"].join(","));
+      payload.sheets.forEach(function (sh) {{
+        (sh.bom_groups || []).forEach(function (g) {{
+          var row = [g.type_code, g.family, g.description, g.count,
+            g.unlabeled_count, (g.tags || []).join("; ")].map(csvSafe);
+          if (multiSheet) row.unshift(csvSafe(sh.source));
+          lines.push(row.join(","));
+        }});
+      }});
+      download("bom_grouped.csv", lines.join("\\n"), "text/csv");
+    }});
     btn("Download plc_io.csv", "Descargar plc_io.csv", function () {{
       var lines = [];
       if (multiSheet) lines.push(["sheet", "plc", "terminal", "direction", "field_device",
@@ -511,6 +594,23 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
         }});
       }});
       download("plc_io.csv", lines.join("\\n"), "text/csv");
+    }});
+    btn("Download xref.csv", "Descargar xref.csv", function () {{
+      var lines = [];
+      if (multiSheet) lines.push(["sheet", "label", "component_count", "families",
+        "type_codes", "nets", "connected_labels"].join(","));
+      else lines.push(["label", "component_count", "families", "type_codes",
+        "nets", "connected_labels"].join(","));
+      payload.sheets.forEach(function (sh) {{
+        (sh.xref || []).forEach(function (x) {{
+          var row = [x.label, x.component_count, x.families.join("; "),
+            x.type_codes.join("; "), x.nets.join("; "),
+            x.connected_labels.join("; ")].map(csvSafe);
+          if (multiSheet) row.unshift(csvSafe(sh.source));
+          lines.push(row.join(","));
+        }});
+      }});
+      download("xref.csv", lines.join("\\n"), "text/csv");
     }});
     btn("Download sequence.csv", "Descargar sequence.csv", function () {{
       var lines = [];
@@ -625,6 +725,9 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     lang = newLang;
     document.querySelectorAll("[data-en]").forEach(function (node) {{
       if (node.dataset.en) node.textContent = lang === "es" ? node.dataset.es : node.dataset.en;
+    }});
+    document.querySelectorAll("[data-ph-en]").forEach(function (node) {{
+      node.placeholder = lang === "es" ? node.dataset.phEs : node.dataset.phEn;
     }});
     document.documentElement.lang = lang;
     document.getElementById("lang-en").classList.toggle("active", lang === "en");

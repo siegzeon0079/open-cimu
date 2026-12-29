@@ -312,6 +312,56 @@ class PneumaticSequence:
 
 
 @dataclass
+class LabelXref:
+    """One label cross-reference row: label -> nets -> connected components."""
+
+    label: str = ""  # display label (canonical casing of first occurrence)
+    key: str = ""  # normalized (lowercase) grouping key
+    component_count: int = 0
+    component_indices: list[int] = field(default_factory=list)  # sequential idx
+    families: list[str] = field(default_factory=list)  # sorted unique families
+    type_codes: list[str] = field(default_factory=list)  # sorted unique codes
+    nets: list[str] = field(default_factory=list)  # sorted unique net names
+    connected_labels: list[str] = field(default_factory=list)  # sorted other labels
+    roles: list[str] = field(default_factory=list)  # sorted summary roles
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "label": self.label,
+            "key": self.key,
+            "component_count": self.component_count,
+            "component_indices": list(self.component_indices),
+            "families": list(self.families),
+            "type_codes": list(self.type_codes),
+            "nets": list(self.nets),
+            "connected_labels": list(self.connected_labels),
+            "roles": list(self.roles),
+        }
+
+
+@dataclass
+class BomGroup:
+    """Aggregate BOM row grouped by component ``type_code``."""
+
+    type_code: str = ""
+    family: str = "unknown"
+    description: str = ""
+    count: int = 0
+    tags: list[str] = field(default_factory=list)
+    unlabeled_count: int = 0
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "type_code": self.type_code,
+            "family": self.family,
+            "description": self.description,
+            "count": self.count,
+            "tags": list(self.tags),
+            "unlabeled_count": self.unlabeled_count,
+        }
+
+
+@dataclass
 class ProjectDossier:
     """Full parsed + analyzed project: components, wires, nets, logic, I/O, lint."""
 
@@ -327,6 +377,8 @@ class ProjectDossier:
     pneumatic_links: list[PneumaticLink] = field(default_factory=list)
     pneumatic_sequence: PneumaticSequence = field(default_factory=PneumaticSequence)
     lint_findings: list[LintFinding] = field(default_factory=list)  # rule engine
+    xref: list[LabelXref] = field(default_factory=list)  # label cross-reference
+    bom_groups: list[BomGroup] = field(default_factory=list)  # grouped BOM by type_code
 
     def findings_by_severity(self, severity: str) -> list[LintFinding]:
         return [f for f in self.findings if f.severity == severity]
@@ -370,6 +422,8 @@ class ProjectDossier:
                 1 for ch in self.plc_io if ch.direction == "output" and ch.mapped
             ),
             "pneumatic_links": len(self.pneumatic_links),
+            "xref_labels": len(self.xref),
+            "bom_groups": len(self.bom_groups),
             "lint_error": len(self.lint_findings_by_severity("error")),
             "lint_warning": len(self.lint_findings_by_severity("warning")),
             "lint_info": len(self.lint_findings_by_severity("info")),
@@ -389,14 +443,18 @@ class ProjectDossier:
             "pneumatic_links": [pl.to_dict() for pl in self.pneumatic_links],
             "pneumatic_sequence": self.pneumatic_sequence.to_dict(),
             "lint_findings": [f.to_dict() for f in self.lint_findings],
+            "xref": [x.to_dict() for x in self.xref],
+            "bom_groups": [g.to_dict() for g in self.bom_groups],
         }
 
 
 __all__ = [
+    "BomGroup",
     "CadComponent",
     "CadNet",
     "CadSheet",
     "CadWire",
+    "LabelXref",
     "LintFinding",
     "PlcIoChannel",
     "PneumaticLink",

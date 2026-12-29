@@ -1,4 +1,4 @@
-"""Declarative lint engine tests: all 7 rules plus false-positive guards."""
+"""Declarative lint engine tests: all 12 rules plus false-positive guards."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from helpers import (
     cylinder,
     latching_project,
     plc_pneumatic_project,
+    series_rung,
     wire,
 )
 
@@ -24,7 +25,7 @@ def _codes(dossier) -> set[str]:
     return {f.code for f in dossier.lint_findings}
 
 
-def test_seven_rules_registered_in_order() -> None:
+def test_twelve_rules_registered_in_order() -> None:
     names = [fn.__name__ for fn in LINT_RULES]
     assert names == [
         "wired_input_unused_in_logic",
@@ -34,7 +35,13 @@ def test_seven_rules_registered_in_order() -> None:
         "duplicate_normal_coil",
         "case_mismatch_tags",
         "solenoid_shared_across_cylinders",
+        "floating_pin",
+        "shorted_coil",
+        "rail_without_load",
+        "duplicate_label",
+        "address_collision",
     ]
+    assert len(LINT_RULES) == 12  # 7 existing + 5 C2.1 structural rules
 
 
 def test_wired_input_unused_in_logic() -> None:
@@ -205,3 +212,271 @@ def test_run_lint_direct_on_context() -> None:
     )
     findings = run_lint(ctx)
     assert all(f.code in {fn.__name__ for fn in LINT_RULES} for f in findings)
+
+
+# ---------------------------------------------------------------------------
+# C2.1 structural rules: positive triggers + negative (no-false-positive) cases
+# ---------------------------------------------------------------------------
+
+def test_floating_pin_unwired_contact_pin_triggers() -> None:
+    """Contact whose R pin is wired to nothing (rail -> I1 -> dangling R pin)."""
+    stream = build_stream(
+        [
+            component(1, "3008", label="-X", extra="#########", x=10, y=10, bx=-12, by=-9, w=6, h=3),
+            component(2, "10050", label="I1", extra="#########", x=30, y=10, bx=-3, by=-9, w=15, h=9),
+            wire(3, x=10, y=10, x2=30, y2=10, net=1),  # rail -> I1.L only
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "floating_pin"]
+    assert len(findings) == 1
+    assert findings[0].severity == "warning"
+    assert findings[0].idx == 2
+    assert findings[0].detail == "I1|R"
+    assert "I1" in findings[0].message and "R" in findings[0].message
+
+
+def test_floating_pin_unwired_switch_pin_triggers() -> None:
+    """Pushbutton with only pin 13 wired (pin 14 dangles)."""
+    stream = build_stream(
+        [
+            component(1, "3008", label="-X", extra="#########", x=10, y=10, bx=-12, by=-9, w=6, h=3),
+            component(2, "8000", label="S1", extra="##13#14######", x=40, y=10, bx=-18, by=-3, w=6, h=15),
+            wire(3, x=10, y=10, x2=40, y2=10, net=1),  # rail -> S1.13 only
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "floating_pin"]
+    assert len(findings) == 1
+    assert findings[0].detail == "S1|14"
+
+
+def test_floating_pin_net_id_zero_with_two_pins_does_not_trigger() -> None:
+    """A net with net_id 0 carrying two pins is connected, NOT floating."""
+    stream = build_stream(
+        [
+            # contact R pin abuts coil L pin directly: pin-only net (net id 0)
+            component(1, "10050", label="I1", extra="#########", x=30, y=10, bx=-3, by=-9, w=15, h=9),
+            component(2, "10060", label="Q1", extra="#########", x=42, y=10, bx=-3, by=-9, w=15, h=9),
+        ]
+    )
+    d = _analyzed(stream)
+    details = {f.detail for f in d.lint_findings if f.code == "floating_pin"}
+    # the two abutting pins share one net (id 0) -> connected, never floating;
+    # only the genuinely unwired outer pins (contact L, coil R) are reported
+    assert "I1|R" not in details
+    assert "Q1|L" not in details
+    assert details == {"I1|L", "Q1|R"}
+    ctx = LintContext(components=d.components, wires=d.wires, nets=d.nets)
+    pin_net = ctx.pin_to_net()
+    assert pin_net[(1, "R")] == 0  # net id 0 is valid...
+    assert pin_net[(2, "L")] == 0  # ...and shared by both abutting pins
+
+
+def test_floating_pin_unused_plc_terminal_does_not_trigger() -> None:
+    """LOGO! module with completely unwired I/O terminals (spares are normal)."""
+    stream = build_stream(
+        [
+            component(1, "10202", label="LOGO", extra="#########", x=36, y=51, bx=-3, by=-3, w=87, h=105),
+            component(2, "10050", label="I1", extra="#########", x=30, y=250, bx=-3, by=-9, w=15, h=9),
+            component(3, "10060", label="Q1", extra="#########", x=70, y=250, bx=-3, by=-9, w=15, h=9),
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "floating_pin"]
+    assert all(f.idx != 1 for f in findings)  # PLC module never flagged
+
+
+def test_floating_pin_fully_wired_sheet_does_not_trigger() -> None:
+    d = _analyzed(series_rung())
+    assert "floating_pin" not in _codes(d)
+
+
+def test_shorted_coil_same_net_terminals_triggers() -> None:
+    """A wire strapping both coil terminals onto one net is a direct short."""
+    stream = build_stream(
+        [
+            component(1, "10060", label="Q1", extra="#########", x=40, y=10, bx=-3, by=-9, w=15, h=9),
+            # strap wire across the coil: L pin (40,10) and R pin (52,10)
+            wire(2, x=40, y=10, x2=52, y2=10, net=1),
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "shorted_coil"]
+    assert len(findings) == 1
+    assert findings[0].severity == "error"
+    assert findings[0].idx == 1
+    assert findings[0].detail == "Q1|same_net|0"  # net id 0 is a VALID net
+
+
+def test_shorted_coil_unconditional_true_rung_triggers() -> None:
+    """+24V rail wired straight into the coil (no gating element) -> TRUE."""
+    stream = build_stream(
+        [
+            component(1, "3008", label="-X", extra="#########", x=10, y=10, bx=-12, by=-9, w=6, h=3),
+            component(2, "10060", label="Q1", extra="#########", x=40, y=10, bx=-3, by=-9, w=15, h=9),
+            component(3, "3009", label="-X", extra="#########", x=64, y=10, bx=-12, by=-9, w=6, h=3),
+            wire(4, x=10, y=10, x2=40, y2=10, net=1),  # rail -> coil L (no contact!)
+            wire(5, x=52, y=10, x2=64, y2=10, net=2),  # coil R -> 0V
+        ]
+    )
+    d = _analyzed(stream)
+    assert d.equations[0].expression == "TRUE"
+    findings = [f for f in d.lint_findings if f.code == "shorted_coil"]
+    assert len(findings) == 1
+    assert findings[0].severity == "error"
+    assert findings[0].detail == "Q1|unconditional_TRUE"
+    assert findings[0].idx == 2
+
+
+def test_shorted_coil_contact_gated_coil_does_not_trigger() -> None:
+    d = _analyzed(series_rung())  # +24V -> I1 -> I2 -> Q1 -> 0V
+    assert "shorted_coil" not in _codes(d)
+
+
+def test_rail_without_load_isolated_rail_triggers() -> None:
+    """A +24V rail drawn with no wires at all carries no load."""
+    stream = build_stream(
+        [component(1, "3008", label="-X", extra="#########", x=10, y=10, bx=-12, by=-9, w=6, h=3)]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "rail_without_load"]
+    assert len(findings) == 1
+    assert findings[0].severity == "info"
+    assert findings[0].idx == 1
+    assert findings[0].detail == "-X|3008"
+
+
+def test_rail_without_load_stub_net_rail_triggers() -> None:
+    """A rail wired only to a stub wire (no other component) carries no load."""
+    stream = build_stream(
+        [
+            component(1, "3009", label="-X", extra="#########", x=10, y=10, bx=-12, by=-9, w=6, h=3),
+            wire(2, x=10, y=10, x2=40, y2=10, net=1),  # dead-end wire
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "rail_without_load"]
+    assert len(findings) == 1
+
+
+def test_rail_without_load_connected_to_load_does_not_trigger() -> None:
+    d = _analyzed(series_rung())  # rails feed contacts/coils
+    assert "rail_without_load" not in _codes(d)
+
+
+def test_rail_without_load_plc_supply_feed_triggers() -> None:
+    """A rail feeding only the LOGO! P1/P2 supply terminals carries no load."""
+    stream = build_stream(
+        [
+            component(1, "3001", label="-X", extra="#########", x=54, y=39, bx=-12, by=-9, w=6, h=3),
+            component(2, "10202", label="LOGO", extra="#########", x=36, y=51, bx=-3, by=-3, w=87, h=105),
+            wire(3, x=54, y=39, x2=54, y2=51, net=1),  # N rail -> P2 only
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "rail_without_load"]
+    assert len(findings) == 1
+    assert findings[0].idx == 1
+
+
+def test_duplicate_label_two_solenoids_share_tag_triggers() -> None:
+    stream = build_stream(
+        [
+            component(1, "9003", label="EV1", extra="##A1#A2######", x=40, y=40, bx=-15, by=-3, w=9, h=15),
+            component(2, "9003", label="EV1", extra="##A1#A2######", x=80, y=40, bx=-15, by=-3, w=9, h=15),
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "duplicate_label"]
+    assert len(findings) == 1
+    assert findings[0].severity == "warning"
+    assert findings[0].idx == 1
+    assert findings[0].detail == "EV1|2"
+
+
+def test_duplicate_label_contacts_and_rails_do_not_trigger() -> None:
+    """Contacts ('K1') and rails ('-X') are excluded from the unique-tag set."""
+    stream = build_stream(
+        [
+            component(1, "10050", label="K1", extra="#########", x=30, y=10, bx=-3, by=-9, w=15, h=9),
+            component(2, "10050", label="K1", extra="#########", x=30, y=40, bx=-3, by=-9, w=15, h=9),
+            component(3, "3008", label="-X", extra="#########", x=10, y=80, bx=-12, by=-9, w=6, h=3),
+            component(4, "3008", label="-X", extra="#########", x=10, y=120, bx=-12, by=-9, w=6, h=3),
+        ]
+    )
+    d = _analyzed(stream)
+    assert "duplicate_label" not in _codes(d)
+
+
+def test_address_collision_two_devices_on_one_terminal_net() -> None:
+    """Two pushbuttons wired onto the same LOGO! I1 terminal net."""
+    stream = build_stream(
+        [
+            component(1, "3008", label="-X", extra="#########", x=20, y=20, bx=-12, by=-9, w=6, h=3),
+            component(2, "8000", label="S1", extra="##13#14######", x=40, y=20, bx=-18, by=-3, w=6, h=15),
+            component(3, "8000", label="S2", extra="##13#14######", x=70, y=20, bx=-18, by=-3, w=6, h=15),
+            component(4, "10202", label="LOGO", extra="#########", x=36, y=51, bx=-3, by=-3, w=87, h=105),
+            wire(5, x=20, y=20, x2=70, y2=20, net=1),  # rail bus over both 13 pins
+            wire(6, x=40, y=32, x2=60, y2=32, net=2),  # S1.14 toward I1
+            wire(7, x=70, y=32, x2=60, y2=32, net=2),  # S2.14 toward I1
+            wire(8, x=60, y=32, x2=60, y2=51, net=2),  # into I1 = (60, 51)
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "address_collision"]
+    assert len(findings) == 1
+    assert findings[0].severity == "error"
+    assert findings[0].idx == 4  # the PLC module record
+    assert findings[0].detail == "I1|shared_net|2"
+
+
+def test_address_collision_two_modules_claim_same_terminal() -> None:
+    """Two LOGO! modules both wiring their own I1 terminal (duplicate address)."""
+    stream = build_stream(
+        [
+            component(1, "3008", label="-X", extra="#########", x=20, y=20, bx=-12, by=-9, w=6, h=3),
+            component(2, "8000", label="S1", extra="##13#14######", x=40, y=20, bx=-18, by=-3, w=6, h=15),
+            component(3, "10202", label="LOGO1", extra="#########", x=36, y=51, bx=-3, by=-3, w=87, h=105),
+            component(4, "10202", label="LOGO2", extra="#########", x=160, y=51, bx=-3, by=-3, w=87, h=105),
+            wire(5, x=20, y=20, x2=40, y2=20, net=1),
+            wire(6, x=40, y=32, x2=60, y2=32, net=2),
+            wire(7, x=60, y=32, x2=60, y2=51, net=2),  # S1 -> LOGO1.I1
+            # second module fed from the same net: tap into (60, 32)
+            wire(8, x=60, y=32, x2=184, y2=32, net=2),
+            wire(9, x=184, y=32, x2=184, y2=51, net=2),  # -> LOGO2.I1 = (160+24, 51)
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "address_collision"]
+    assert len(findings) == 1
+    assert findings[0].detail == "I1|multi_module|2"
+    assert findings[0].idx == 3  # first claiming module
+
+
+def test_address_collision_coil_driving_input_terminal() -> None:
+    stream = build_stream(
+        [
+            component(1, "10202", label="LOGO", extra="#########", x=36, y=51, bx=-3, by=-3, w=87, h=105),
+            component(2, "10060", label="I1", extra="#########", x=70, y=250, bx=-3, by=-9, w=15, h=9),
+        ]
+    )
+    d = _analyzed(stream)
+    findings = [f for f in d.lint_findings if f.code == "address_collision"]
+    assert len(findings) == 1
+    assert findings[0].severity == "error"
+    assert findings[0].idx == 2
+    assert findings[0].detail == "I1|coil_drives_input"
+
+
+def test_address_collision_normal_one_to_one_wiring_does_not_trigger() -> None:
+    d = _analyzed(plc_pneumatic_project())  # S1->I1, -a0->I2, -a1->I3, ev1->Q1...
+    assert "address_collision" not in _codes(d)
+
+
+def test_structural_rules_latching_project_clean() -> None:
+    """The fully-wired synthetic latch produces no structural findings."""
+    d = _analyzed(latching_project())
+    for code in ("floating_pin", "shorted_coil", "rail_without_load",
+                 "duplicate_label", "address_collision"):
+        assert code not in _codes(d), code
