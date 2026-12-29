@@ -274,27 +274,147 @@ def test_svg_rail_placeholder_label_suppressed_on_ln_rails() -> None:
     assert svg.count(">L<") >= 2 and svg.count(">N<") >= 2  # role text intact
 
 
+def test_svg_rail_placeholder_label_suppressed_on_all_rail_codes() -> None:
+    """v0.9.11: the `-X` placeholder never stamps over adjacent components
+    on ANY rail code — DC +24V/0V rails, dual AC/DC rails, PE earth terminal,
+    and the 3-phase supply bars alike."""
+    records = [
+        component(1, "3008", label="-X", extra="#########", x=20, y=20, bx=-12, by=-9, w=6, h=3),
+        component(2, "3009", label="-X", extra="#########", x=50, y=20, bx=-12, by=-9, w=6, h=3),
+        component(3, "3003", label="-X", extra="#########", x=80, y=20, bx=-12, by=-9, w=12, h=3),
+        component(4, "3010", label="-X", extra="#########", x=120, y=20, bx=-12, by=-9, w=12, h=3),
+        component(5, "3002", label="-X", extra="#########", x=160, y=20, bx=-12, by=-9, w=6, h=3),
+        component(6, "3005", label="-X", extra="#########", x=30, y=60, bx=-12, by=-9, w=24, h=3),
+        component(7, "3004", label="-X", extra="#########", x=90, y=60, bx=-12, by=-9, w=18, h=3),
+        component(8, "3007", label="-X", extra="#########", x=150, y=60, bx=-12, by=-9, w=30, h=3),
+        component(9, "3011", label="-X", extra="#########", x=210, y=60, bx=-12, by=-9, w=24, h=3),
+    ]
+    _, svg = _svg(records, width=279, height=210)
+    ET.fromstring(svg)
+    assert ">-X<" not in svg
+    # role / terminal names stay intact on every rail code
+    for expect in (">+24V<", ">0V<", ">L<", ">N<", ">PE<", ">L1<", ">L2<", ">L3<"):
+        assert expect in svg, expect
+
+
+def test_svg_cylinder_rod_expands_viewbox_near_right_edge() -> None:
+    """v0.9.11: a cylinder whose barrel ends exactly at the sheet edge still
+    extends the viewBox over its piston rod tip (plus the right pad) so the
+    ISO 1219-1 rod is never clipped by the sheet frame."""
+    records = [
+        # barrel right edge = 250 - 19 + 48 = 279 = sheet width (fits exactly);
+        # only the rod tip (279 + 48 * 0.45 = 300.6) overflows the sheet
+        cylinder(1, "10501", label="B", x=250, y=40, bx=-19, by=-9, w=48, h=57, tail="ev2"),
+    ]
+    _, svg = _svg(records, width=279, height=210)
+    root = ET.fromstring(svg)
+    rod_tip = (250 - 19) + 48 * (1 + 0.45)
+    assert rod_tip > 279  # the rod genuinely pokes past the sheet edge
+    assert float(root.attrib["width"]) == (rod_tip + 14) * 4 + 32
+    vb = [float(v) for v in root.attrib["viewBox"].split()]
+    assert vb[2] == (rod_tip + 14) * 4 + 32
+    # height axis untouched: the cylinder fits vertically
+    assert float(root.attrib["height"]) == 210 * 4 + 32 + 44
+    # ISO 1219-1 internals: piston head bar inside the barrel + rod line
+    assert ">B<" in svg
+
+
+def test_svg_plc_block_terminal_labels_inside_block() -> None:
+    """v0.9.11: wired PLC terminals render their names (I1..I8, Q1..Q4, ...)
+    along the top/bottom inner edges of the block, keyed by the sequential
+    record idx (rec_id is not unique in real files)."""
+    # rec_id 7 on the first record: idx 1 != rec_id 7 proves idx keying
+    records = [
+        component(7, "10202", label="LOGO", extra="#########", x=150, y=40, bx=-3, by=-3, w=87, h=105, tail="192.168.0.1"),
+        # wire landing on the LOGO! I1 terminal = (150+24, 40) -> named pin tick
+        wire(8, x=174, y=40, x2=174, y2=20, net=9),
+    ]
+    _, svg = _svg(records, width=279, height=210)
+    root = ET.fromstring(svg)
+    assert ">I1<" in svg
+    assert 'class="plc-pin"' in svg  # terminal tick on the exact pin point
+    # the I1 label sits INSIDE the fn-box vertical span (top inner edge)
+    by0 = 44 + 16 + 4 * (40 - 3)
+    by1 = 44 + 16 + 4 * (40 - 3 + 105)
+    ns = "{http://www.w3.org/2000/svg}"
+    labels = [t for t in root.iter(ns + "text") if t.text == "I1"]
+    assert labels
+    assert all(by0 < float(t.attrib["y"]) < by1 for t in labels)
+
+
+def test_svg_new_v0911_codes_render_clean_iec_glyphs() -> None:
+    """v0.9.11: representative records of every new catalog family render
+    crisp IEC 60617 glyphs (never the dashed fallback box) and parse as
+    mapped codes without unmapped-code lint warnings."""
+    records = [
+        component(1, "6009", label="QM1", extra="##1#3#5#2#4#6##", x=30, y=40, bx=-15, by=-3, w=21, h=15),
+        component(2, "6008", label="F2", extra="##1#3#2#4##", x=90, y=40, bx=-12, by=-3, w=18, h=15),
+        component(3, "8005", label="ES1", extra="##11#12######", x=150, y=40, bx=-18, by=-3, w=6, h=15),
+        component(4, "8016", label="F7", extra="##97#98######", x=200, y=40, bx=-18, by=-3, w=6, h=15),
+        component(5, "8018", label="F9", extra="##95#96#97#98####", x=250, y=40, bx=-18, by=-3, w=12, h=15),
+        component(6, "8023", label="SB1", extra="#########", x=300, y=40, bx=-3, by=-3, w=6, h=6),
+        component(7, "7512", label="B1", extra="##1#2######", x=340, y=40, bx=-9, by=-3, w=6, h=15),
+        component(8, "3004", label="-X", extra="#########", x=30, y=150, bx=-12, by=-9, w=18, h=3),
+        component(9, "3007", label="-X", extra="#########", x=90, y=150, bx=-12, by=-9, w=30, h=3),
+        component(10, "9009", label="H1", extra="##X1#X2######", x=340, y=150, bx=-15, by=-3, w=9, h=15),
+        component(11, "20000", label="", extra="#########", x=30, y=180),
+    ]
+    dossier, svg = _svg(records, width=500, height=400)
+    ET.fromstring(svg)
+    assert 'class="fallback"' not in svg
+    # graphics / annotation markers never raise unmapped-code lint warnings
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+    # labels and terminal names render on the new glyphs
+    for expect in (
+        ">QM1<", ">F2<", ">ES1<", ">F7<", ">F9<", ">SB1<", ">B1<", ">H1<",
+        ">97<", ">98<", ">95<", ">96<",  # thermal overload terminals
+        ">L1<", ">L2<", ">L3<", ">N<", ">PE<",  # 3-phase supply rails
+        ">X1<", ">X2<",  # pilot lamp terminals
+    ):
+        assert expect in svg, expect
+
+
 def test_svg_iec_module_is_pure_presentation() -> None:
-    """v0.9.10: the IEC symbol module exists and imports zero package
-    modules — no solver, diagnostics, or cross-reference engines inside."""
+    """v0.9.10/0.9.11: the IEC symbol modules stay pure presentation —
+    ``svg_iec`` may import only its split helper ``svg_iec_extra`` (power /
+    protection and control / sensor glyphs), which itself imports nothing
+    but ``xml.sax.saxutils`` — no solver, diagnostics, or cross-reference
+    engines inside either module."""
     import ast
     import inspect
     from pathlib import Path
 
     import open_cimu.svg_iec as svg_iec_mod
 
-    src = Path(inspect.getsourcefile(svg_iec_mod)).read_text(encoding="utf-8")
-    imported: set[str] = set()
-    for node in ast.walk(ast.parse(src)):
-        if isinstance(node, ast.Import):
-            imported.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module)
-    assert imported  # stdlib-only import set (xml escaping)
+    pkg_dir = Path(inspect.getsourcefile(svg_iec_mod)).parent
+    banned = ("logic_solver", "plc_xref", "lint", "analysis", "pneumatic_seq", "label_xref", "bom")
+
+    def imports_of(path: Path) -> set[str]:
+        imported: set[str] = set()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module)
+        return imported
+
+    src = Path(inspect.getsourcefile(svg_iec_mod))
+    imported = imports_of(src)
+    assert imported  # stdlib xml escaping + the split helper only
     for name in imported:
-        assert not name.startswith("open_cimu"), name
-        for banned in ("logic_solver", "plc_xref", "lint", "analysis", "pneumatic_seq", "label_xref", "bom"):
-            assert banned not in name, name
+        if name.startswith("open_cimu"):
+            assert name == "open_cimu.svg_iec_extra", name
+            continue
+        for mod in banned:
+            assert mod not in name, name
+
+    extra = pkg_dir / "svg_iec_extra.py"
+    assert extra.exists()  # the split helper ships with the symbol module
+    extra_imports = imports_of(extra)
+    assert extra_imports <= {"__future__", "xml.sax.saxutils"}
+    for name in extra_imports:
+        for mod in banned:
+            assert mod not in name, name
 
 
 def test_svg_standalone_vs_embed_palette() -> None:

@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-29
+
+### Added
+- **44 Verified High-Frequency Codes (53 -> 97):** The type-code catalog grows with codes verified against the 98-file corpus: drawing primitives and simulation markers (`2`-`6`, `20000` — no dashed fallback box, never flagged as unmapped electrical codes), power rails and supplies (`3002` PE earth terminal, `3004` L1/L2/L3, `3007` 3-phase+N+PE, `3011` supply bar, `3012` 1-phase transformer, `3013`/`3014` DC power supplies), circuit breakers (`6000`-`6003`, `6006` RCD, `6008`-`6010` thermal-magnetic), contactor main contacts (`2000` 2-pole, `2008` 3-pole alt), the on-delay timer SPDT contact (`7007`), pushbuttons and contacts (`8005` mushroom e-stop, `8009`/`8013` roller limit NC, `8011` selector changeover, `8014` limit NO+NC, `8016`/`8018` thermal overload NO and NO+NC, `8023` panel pushbutton), the `75xx` proximity/magnetic sensor family, and pilot lamps (`9009` indicator, `9013` flashing) — every new electrical code rendered as a crisp IEC 60617 vector symbol in a new presentation-only `svg_iec_extra.py` (power/protection + control/sensors, pure `xml.sax.saxutils`).
+- Version bumped to `0.9.11`.
+
+### Fixed
+- **ISO 1219-1 Pneumatic Cylinders (`10500`/`10501`):** the barrel now carries the internal piston head bar and a horizontal rod shaft exiting through the right end-cap (instead of a hollow box with a floating bracket), and the rod tip joins the sheet overflow calculation so cylinders near the right sheet edge are never clipped by the frame.
+- **`-X` Placeholder Suppressed on All Rails:** the default `-X` placeholder label is now suppressed on every rail code (`3000`-`3005`, `3007`, `3008`-`3011`), so DC `+24V`/`0V` and 3-phase rails never stamp `-X` over adjacent components; custom labels still render.
+- **PLC Block Terminal Labels:** wired PLC terminals (`10202` LOGO!, `10203` S7-1200) render their names (`I1`..`I8`, `Q1`..`Q4`, ...) along the top/bottom inner edges of the block via `.pin-lbl`, keyed by the sequential record index (rec_id is not unique in real files).
+
 ## [0.9.10] - 2026-12-29
 
 ### Changed
