@@ -42,6 +42,45 @@
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
   }
+  function saveSvgAsPng(svgEl, filename) {
+    if (!svgEl) return;
+    var clone = svgEl.cloneNode(true);
+    var cs = getComputedStyle(document.documentElement);
+    var vb = svgEl.viewBox && svgEl.viewBox.baseVal;
+    var w = (vb && vb.width > 0) ? vb.width : (svgEl.getBoundingClientRect().width || 800);
+    var h = (vb && vb.height > 0) ? vb.height : (svgEl.getBoundingClientRect().height || 400);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute("width", String(w));
+    clone.setAttribute("height", String(h));
+    var xml = new XMLSerializer().serializeToString(clone);
+    xml = xml.replace(/var\((--[a-zA-Z0-9-]+)(?:,\s*([^)]+))?\)/g, function (_, v, fb) {
+      var val = cs.getPropertyValue(v).trim();
+      return val || (fb ? fb.trim() : "#000000");
+    });
+    var blob = new Blob([xml], {type: "image/svg+xml;charset=utf-8"});
+    var url = URL.createObjectURL(blob);
+    var img = new Image();
+    img.onload = function () {
+      var scale = 2;
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      var ctx = canvas.getContext("2d");
+      ctx.fillStyle = cs.getPropertyValue("--svg-bg").trim() || "#FFFFFF";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      var a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { a.remove(); }, 0);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); };
+    img.src = url;
+  }
   function localize(code, message, detail) {
     var tpl = ES_MESSAGES[code];
     if (!tpl) return message;
@@ -117,7 +156,39 @@
         pill.style.display = Number(value) > 0 ? "" : "none";
       }
       if (pill && pill.dataset.sevClass) {
-        pill.classList.toggle(pill.dataset.sevClass, Number(value) > 0);
+        pill.classList.add(pill.dataset.sevClass);
+      }
+    });
+  }
+  function updateSubtitle() {
+    var sub = document.getElementById("dossier-sub");
+    if (!sub) return;
+    var count = payload.sheets.length;
+    if (lang === "es") {
+      sub.textContent = "open-cimu Dossier ISA-101 \u00b7 CADe_SIMU \u00b7 "
+        + count + (count === 1 ? " hoja" : " hojas");
+    } else {
+      sub.textContent = "open-cimu ISA-101 Dossier \u00b7 CADe_SIMU \u00b7 "
+        + count + (count === 1 ? " sheet" : " sheets");
+    }
+  }
+  function updateTabLabels() {
+    var sh = sheet();
+    var counts = {
+      schematics: payload.sheets.length,
+      components: (sh.components || []).length,
+      netlist: (sh.nets || []).length,
+      plcio: (sh.plc_io || []).length,
+      lint: (sh.findings || []).length + (sh.lint_findings || []).length
+    };
+    document.querySelectorAll(".tab-btn").forEach(function (btn) {
+      var tid = btn.dataset.tab;
+      var base = lang === "es" ? btn.dataset.es : btn.dataset.en;
+      if (!base) return;
+      if (Object.prototype.hasOwnProperty.call(counts, tid)) {
+        btn.textContent = base + " (" + counts[tid] + ")";
+      } else {
+        btn.textContent = base;
       }
     });
   }
@@ -226,6 +297,11 @@
       seg.appendChild(btnLad);
       seg.appendChild(btnFbd);
       controls.appendChild(seg);
+      var saveAllBtn = el("button", "save-png-btn", lang === "es" ? "Guardar PNG" : "Save PNG");
+      saveAllBtn.type = "button";
+      saveAllBtn.dataset.en = "Save PNG";
+      saveAllBtn.dataset.es = "Guardar PNG";
+      controls.appendChild(saveAllBtn);
       controls.appendChild(el("span", "pill", eqs.length + " / " + (sheet().equations || []).length));
       head.appendChild(controls);
       card.appendChild(head);
@@ -241,11 +317,28 @@
         );
         svgList.replaceChildren();
         if (src) {
-          Array.prototype.forEach.call(src.children, function (node) {
-            svgList.appendChild(node.cloneNode(true));
+          Array.prototype.forEach.call(src.children, function (node, idx) {
+            var wrapRung = el("div", "rung-svg-wrap");
+            var bar = el("div", "rung-svg-bar");
+            var cloned = node.cloneNode(true);
+            var btnSave = el("button", "save-png-btn", lang === "es" ? "Guardar PNG" : "Save PNG");
+            btnSave.type = "button";
+            btnSave.dataset.en = "Save PNG";
+            btnSave.dataset.es = "Guardar PNG";
+            btnSave.addEventListener("click", function () {
+              saveSvgAsPng(cloned, "sheet" + (activeIdx + 1) + "_rung" + (idx + 1) + "_" + logicMode + ".png");
+            });
+            bar.appendChild(btnSave);
+            wrapRung.appendChild(bar);
+            wrapRung.appendChild(cloned);
+            svgList.appendChild(wrapRung);
           });
         }
       }
+      saveAllBtn.addEventListener("click", function () {
+        var firstSvg = svgList.querySelector("svg");
+        saveSvgAsPng(firstSvg, "sheet" + (activeIdx + 1) + "_rung1_" + logicMode + ".png");
+      });
       btnLad.addEventListener("click", function () { logicMode = "lad"; refreshLogicSvgs(); });
       btnFbd.addEventListener("click", function () { logicMode = "fbd"; refreshLogicSvgs(); });
       refreshLogicSvgs();
@@ -381,18 +474,12 @@
   }
 
   // Project-wide exports (ALL sheets; sheet column + ST headers when multi)
-  function renderExport() {
-    var wrap = el("div", "export-btns");
-    function btn(textEn, textEs, fn, primary) {
-      var b = el("button", primary ? "btn-primary" : "", textEn);
-      b.dataset.en = textEn; b.dataset.es = textEs;
-      b.addEventListener("click", fn);
-      wrap.appendChild(b);
-    }
-    btn("Download project.json", "Descargar project.json", function () {
+  function exportFormat(format) {
+    if (format === "dossier.html") {
+      download("dossier.html", "<!DOCTYPE html>\n" + document.documentElement.outerHTML, "text/html");
+    } else if (format === "project.json") {
       download("project.json", JSON.stringify(payload, null, 2), "application/json");
-    }, true);
-    btn("Download bom.csv", "Descargar bom.csv", function () {
+    } else if (format === "bom.csv") {
       var lines = [];
       if (multiSheet) lines.push(["sheet", "rec_id", "type_code", "label", "family",
         "description", "x", "y", "net1", "net2"].join(","));
@@ -407,28 +494,26 @@
         });
       });
       download("bom.csv", lines.join("\n"), "text/csv");
-    });
-    btn("Download bom_grouped.csv", "Descargar bom_grouped.csv", function () {
-      var lines = [];
-      if (multiSheet) lines.push(["sheet", "type_code", "family", "description",
+    } else if (format === "bom_grouped.csv") {
+      var glines = [];
+      if (multiSheet) glines.push(["sheet", "type_code", "family", "description",
         "count", "unlabeled_count", "tags"].join(","));
-      else lines.push(["type_code", "family", "description", "count",
+      else glines.push(["type_code", "family", "description", "count",
         "unlabeled_count", "tags"].join(","));
       payload.sheets.forEach(function (sh) {
         (sh.bom_groups || []).forEach(function (g) {
           var row = [g.type_code, g.family, g.description, g.count,
             g.unlabeled_count, (g.tags || []).join("; ")].map(csvSafe);
           if (multiSheet) row.unshift(csvSafe(sh.source));
-          lines.push(row.join(","));
+          glines.push(row.join(","));
         });
       });
-      download("bom_grouped.csv", lines.join("\n"), "text/csv");
-    });
-    btn("Download plc_io.csv", "Descargar plc_io.csv", function () {
-      var lines = [];
-      if (multiSheet) lines.push(["sheet", "plc", "terminal", "direction", "field_device",
+      download("bom_grouped.csv", glines.join("\n"), "text/csv");
+    } else if (format === "plc_io.csv") {
+      var plines = [];
+      if (multiSheet) plines.push(["sheet", "plc", "terminal", "direction", "field_device",
         "field_device_type", "net", "pneumatic", "logic_usage", "mapped"].join(","));
-      else lines.push(["plc", "terminal", "direction", "field_device", "field_device_type",
+      else plines.push(["plc", "terminal", "direction", "field_device", "field_device_type",
         "net", "pneumatic", "logic_usage", "mapped"].join(","));
       payload.sheets.forEach(function (sh) {
         (sh.plc_io || []).forEach(function (ch) {
@@ -436,16 +521,15 @@
             ch.field_device_type, ch.net, ch.pneumatic, ch.logic_usage,
             ch.mapped ? "yes" : "no"].map(csvSafe);
           if (multiSheet) row.unshift(csvSafe(sh.source));
-          lines.push(row.join(","));
+          plines.push(row.join(","));
         });
       });
-      download("plc_io.csv", lines.join("\n"), "text/csv");
-    });
-    btn("Download xref.csv", "Descargar xref.csv", function () {
-      var lines = [];
-      if (multiSheet) lines.push(["sheet", "label", "component_count", "families",
+      download("plc_io.csv", plines.join("\n"), "text/csv");
+    } else if (format === "xref.csv") {
+      var xlines = [];
+      if (multiSheet) xlines.push(["sheet", "label", "component_count", "families",
         "type_codes", "nets", "connected_labels"].join(","));
-      else lines.push(["label", "component_count", "families", "type_codes",
+      else xlines.push(["label", "component_count", "families", "type_codes",
         "nets", "connected_labels"].join(","));
       payload.sheets.forEach(function (sh) {
         (sh.xref || []).forEach(function (x) {
@@ -453,15 +537,14 @@
             x.type_codes.join("; "), x.nets.join("; "),
             x.connected_labels.join("; ")].map(csvSafe);
           if (multiSheet) row.unshift(csvSafe(sh.source));
-          lines.push(row.join(","));
+          xlines.push(row.join(","));
         });
       });
-      download("xref.csv", lines.join("\n"), "text/csv");
-    });
-    btn("Download sequence.csv", "Descargar sequence.csv", function () {
-      var lines = [];
-      if (multiSheet) lines.push(["sheet", "step_index", "notation", "actions", "active_outputs", "active_relays", "limit_states"].join(","));
-      else lines.push(["step_index", "notation", "actions", "active_outputs", "active_relays", "limit_states"].join(","));
+      download("xref.csv", xlines.join("\n"), "text/csv");
+    } else if (format === "sequence.csv") {
+      var slines = [];
+      if (multiSheet) slines.push(["sheet", "step_index", "notation", "actions", "active_outputs", "active_relays", "limit_states"].join(","));
+      else slines.push(["step_index", "notation", "actions", "active_outputs", "active_relays", "limit_states"].join(","));
       payload.sheets.forEach(function (sh) {
         var seq = sh.pneumatic_sequence || {};
         (seq.steps || []).forEach(function (st) {
@@ -471,12 +554,11 @@
           var row = [st.step_index, st.notation, (st.actions || []).join(", "),
             (st.active_outputs || []).join(", "), (st.active_relays || []).join(", "), lims].map(csvSafe);
           if (multiSheet) row.unshift(csvSafe(sh.source));
-          lines.push(row.join(","));
+          slines.push(row.join(","));
         });
       });
-      download("sequence.csv", lines.join("\n"), "text/csv");
-    });
-    btn("Download logic.st", "Descargar logic.st", function () {
+      download("sequence.csv", slines.join("\n"), "text/csv");
+    } else if (format === "logic.st") {
       var out = [];
       payload.sheets.forEach(function (sh, i) {
         if (multiSheet) out.push("(* Sheet " + (i + 1) + ": " + sh.source + " *)");
@@ -486,12 +568,28 @@
         });
       });
       download("logic.st", out.join("\n") + "\n", "text/plain");
-    });
-    btn("Download plcopen.xml", "Descargar plcopen.xml", function () {
+    } else if (format === "plcopen.xml") {
       var node = document.getElementById("cimu-plcopen");
       var xmlText = node ? (JSON.parse(node.textContent).xml || "") : "";
       download("plcopen.xml", xmlText, "application/xml");
-    });
+    }
+  }
+  function renderExport() {
+    var wrap = el("div", "export-btns");
+    function btn(textEn, textEs, fn, primary) {
+      var b = el("button", primary ? "btn-primary" : "", textEn);
+      b.dataset.en = textEn; b.dataset.es = textEs;
+      b.addEventListener("click", fn);
+      wrap.appendChild(b);
+    }
+    btn("Download project.json", "Descargar project.json", function () { exportFormat("project.json"); }, true);
+    btn("Download bom.csv", "Descargar bom.csv", function () { exportFormat("bom.csv"); });
+    btn("Download bom_grouped.csv", "Descargar bom_grouped.csv", function () { exportFormat("bom_grouped.csv"); });
+    btn("Download plc_io.csv", "Descargar plc_io.csv", function () { exportFormat("plc_io.csv"); });
+    btn("Download xref.csv", "Descargar xref.csv", function () { exportFormat("xref.csv"); });
+    btn("Download sequence.csv", "Descargar sequence.csv", function () { exportFormat("sequence.csv"); });
+    btn("Download logic.st", "Descargar logic.st", function () { exportFormat("logic.st"); });
+    btn("Download plcopen.xml", "Descargar plcopen.xml", function () { exportFormat("plcopen.xml"); });
     var note = el("p", "", "CSV cells are formula-neutralized (=, +, -, @ prefixes).");
     note.dataset.en = "CSV cells are formula-neutralized (=, +, -, @ prefixes).";
     note.dataset.es = "Las celdas CSV se neutralizan contra inyeccion de formulas (=, +, -, @).";
@@ -520,6 +618,7 @@
   function switchSheet(idx) {
     activeIdx = idx;
     updateKpis();
+    updateSubtitle();
     document.querySelectorAll("[data-sheet-index]").forEach(function (node) {
       node.style.display = Number(node.dataset.sheetIndex) === activeIdx ? "" : "none";
     });
@@ -527,10 +626,19 @@
       var panel = document.getElementById("panel-" + tid);
       panel.replaceChildren(renderers[tid]());
     });
+    updateTabLabels();
     localizeLintMessages();
   }
   sheetSelect.addEventListener("change", function () {
     switchSheet(Number(sheetSelect.value));
+  });
+  document.querySelectorAll("[data-save-sheet]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var idx = Number(btn.dataset.saveSheet);
+      var card = btn.closest(".sheet-card");
+      var svgEl = card ? card.querySelector("svg") : null;
+      saveSvgAsPng(svgEl, "sheet" + (idx + 1) + "_schematic.png");
+    });
   });
 
   // Tabs
@@ -585,6 +693,8 @@
     document.getElementById("lang-en").classList.toggle("active", lang === "en");
     document.getElementById("lang-es").classList.toggle("active", lang === "es");
     buildSheetOptions();
+    updateSubtitle();
+    updateTabLabels();
     localizeLintMessages();
     try { localStorage.setItem("cimu-lang", lang); } catch (e) { /* private mode */ }
   }
@@ -594,7 +704,7 @@
   document.getElementById("lang-en").addEventListener("click", function () { setLang("en"); });
   document.getElementById("lang-es").addEventListener("click", function () { setLang("es"); });
 
-  // Sync theme/language from outer GitHub Pages shell
+  // Sync theme/language/export from outer GitHub Pages shell
   window.addEventListener("message", function (ev) {
     var msg = ev && ev.data;
     if (!msg || typeof msg !== "object") return;
@@ -602,6 +712,8 @@
       setTheme(msg.theme);
     } else if (msg.type === "open-cimu-lang" && (msg.lang === "en" || msg.lang === "es")) {
       setLang(msg.lang);
+    } else if (msg.type === "open-cimu-export" && typeof msg.format === "string") {
+      exportFormat(msg.format);
     }
   });
 

@@ -164,5 +164,14 @@ def test_dossier_design_standard_sync_hooks() -> None:
     assert ".logic-svg.lad-svg { width:100%; height:auto; }" in html
     assert "BOM Groups" in html
     assert "Xref" in html
+    assert "--logic-hdr-bg:#E8EDF3;" in html
+    assert "--logic-hdr-bg:#252B33;" in html
+    assert "--logic-hdr-line:#CBD5E1;" in html
+    assert "--logic-hdr-line:#38414D;" in html
+    assert "box-sizing:border-box;" in html
+    assert "saveSvgAsPng" in html
+    assert "Save PNG" in html
+    assert "open-cimu-export" in html
+    assert "dossier-sub" in html
     header_match = re.search(r"<header>(.*?)</header>", html, re.DOTALL)
     assert header_match and 'id="kpis"' in header_match.group(1)

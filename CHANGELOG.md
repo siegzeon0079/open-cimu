@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-29
+
+### Fixed
+- **Full `open-loguito` Visual Parity:** Defined `--logic-hdr-bg` and `--logic-hdr-line` in both themes so LAD/FBD SVG header strips are legible in Dark mode; added `box-sizing: border-box` on `.logic-svg` to eliminate the `100% + 2px` horizontal scrollbar; added `.hdr-title` + `.dossier-sub` subtitle; always tinted ISA-101 severity pills; appended live counts to tab labels; added pure client-side `2×` HiDPI `saveSvgAsPng` buttons on schematic and rung headers; replaced the shell standalone link with a reset-on-change `#2563EB` `Export…` dropdown wired via `open-cimu-export` `postMessage`.
+
 ## [0.9.2] - 2026-12-29
 
 ### Fixed
