@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+### Added
+- **C1.2 — Multi-Sheet ZIP Dossiers:** Several CADe_SIMU streams inside one `.zip` archive are parsed and analyzed as a single multi-sheet project with deterministic ordering by normalized archive member path (recursive `MAX_ZIP_DEPTH = 3` and the shared cumulative decompressed-byte budget are unchanged).
+- **Cross-Sheet Net Prefixing:** Net names are deterministically prefixed `S<idx>:` (`S1:+24V`, `S2:+24V`, ...) for multi-sheet projects, applied before analysis so PLC I/O channel net references stay consistent; single-sheet outputs are 100% backward-compatible (no prefixes).
+- **ISA-101 Sheet Selector (HTML dossier):** Localized EN/ES `<select>` in the header (hidden when there is only one sheet) that switches the active sheet across all tabs (`Schematics`, `Components`, `Netlist / Wires`, `PLC I/O`, `Lint`), shows/hides each sheet's pre-generated SVG with pure DOM construction (zero `innerHTML`), updates the header KPI pills for the active sheet, and adds a project-wide `Sheets` KPI pill.
+- **Multi-Sheet Exports:** BOM and PLC I/O CSVs gain a `sheet` column for multi-sheet projects (single-sheet schemas unchanged, all cells formula-neutralized); `logic.st` gains clear `(* Sheet N: <name> *)` section headers; `report --json-out` emits the full bundle (`{"source", "sheets"}`) instead of dropping extra sheets; `inspect` prints per-sheet summaries (`--- sheet N/M: <name> ---`).
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

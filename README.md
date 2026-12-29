@@ -4,7 +4,7 @@ Pure-Python offline inspector & ISA-101.01 visualizer for CADe_SIMU schematics a
 
 English | [Español](README.es.md)
 
-[![Version](https://img.shields.io/badge/version-v0.2.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.2.0)
+[![Version](https://img.shields.io/badge/version-v0.3.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.3.0)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-16A34A)](#overview--key-features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0F172A)](LICENSE)
@@ -14,7 +14,7 @@ English | [Español](README.es.md)
 ## Overview & Key Features
 
 - **Zero-Dependency Pure-Stdlib Core (`>=3.11`):** No third-party runtime packages. Everything runs locally via the CLI — files never leave your machine.
-- **CADe_SIMU Stream Detection:** Magic-sniffs the `CADe_SIMU*` header in both `.cad` and extensionless files, plus `.zip` wrapper archives (recursive up to `MAX_ZIP_DEPTH = 3` with a shared cumulative decompressed-byte budget).
+- **CADe_SIMU Stream Detection:** Magic-sniffs the `CADe_SIMU*` header in both `.cad` and extensionless files, plus `.zip` wrapper archives (recursive up to `MAX_ZIP_DEPTH = 3` with a shared cumulative decompressed-byte budget). Multiple streams inside one `.zip` form a single multi-sheet project with deterministic member ordering.
 - **Clean-Room Record Parser:** Exact variable-length record tokenizer for the single-line cp1252 stream — standard 25-token records, 26-token pneumatic cylinder records (`10500`/`10501`), trailer sheet size (`279x210`, `400x400`, ...), and title-block metadata (date, title).
 - **30 Verified Type Codes:** Motors (`1002`), power rails (`3008`/`3009`/`3000`/`3001`/`3003`/`3010`), wires & junctions (`4000`/`4001`/`4009`/`4018`/`4019`), field inputs (`8000`/`8004`/`8008`/`8012`), field outputs (`9003`/`9008`), FBD gates (`10000`/`10010`), ladder symbols (`10050`/`10051`/`10060`/`10061`/`10062`/`10066` TON), PLC modules (`10202` LOGO!, `10203` S7-1200, IP in the record tail), and pneumatic cylinders (`10500`/`10501`). Unmapped codes fall back gracefully with exact geometry, label, and net connections preserved.
 - **Union-Find Electrical Netlist:** Netlist extraction over wire endpoints, junction dots (junction-on-segment guarantee for orthogonal T-joints), coincident pin-to-pin abutments, and exact component pin geometry, with the file-declared `net1`/`net2` ids as a secondary cross-check (un-simulated gate-to-coil wires can carry `net_id = 0` and are recovered geometrically). All edges and cross-references are keyed by a sequential record index — `rec_id` is not unique in real files.
@@ -22,14 +22,14 @@ English | [Español](README.es.md)
 - **PLC I/O & Pneumatic Cross-Reference:** LOGO! and S7-1200 terminals are traced to wired field devices and cross-referenced against contact usage and coil drivers; limit switches and solenoids link to their pneumatic cylinders by tag subfields (extend / retract / retracted / extended sensor roles).
 - **Rule-Based Lint Engine:** Seven independent rules — unused wired inputs, undriven wired outputs, unwired logic references, duplicate normal coils, tag case mismatches, and solenoids shared across cylinders — each a small function registered in one tuple.
 - **Theme-Aware SVG Schematics:** Full-sheet schematics on real sheet dimensions with color-coded power rails and wires, crisp IEC 60617 glyphs for every mapped code, and clean labeled bounding-box fallbacks for unmapped codes — Dark/Light ISA-101 CSS tokens throughout.
-- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Schematics`, `Components (BOM)`, `Netlist / Wires`, `PLC I/O` + Boolean/ST equations panel, `Lint`, `Export`), Light/Dark theme toggle, `EN | ES` language toggle with localized lint messages, restrictive CSP meta header, and CSV formula neutralization in every export.
+- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Schematics`, `Components (BOM)`, `Netlist / Wires`, `PLC I/O` + Boolean/ST equations panel, `Lint`, `Export`), a localized per-sheet selector for multi-sheet ZIP projects (switching every tab and the header KPIs), cross-sheet net prefixing (`S1:+24V`, ...), Light/Dark theme toggle, `EN | ES` language toggle with localized lint messages, restrictive CSP meta header, and CSV formula neutralization in every export (multi-sheet CSVs add a `sheet` column; ST listings get per-sheet headers).
 - **Security & Safety:** Bounded resource limits (`limits.py`) against zip bombs and runaway record counts, JSON payload script-breakout defense, CSV formula neutralization (`csv_safe_cell()`), and 100% local read-only inspection.
 
 ---
 
 ## Supported Format Matrix
 
-| Format | Extension | Description | `v0.2.0` Status |
+| Format | Extension | Description | `v0.3.0` Status |
 | :--- | :--- | :--- | :--- |
 | **CADe_SIMU schematic** | `.cad` | Single-line cp1252 `CADe_SIMU*` stream | Full components, wires, nets, SVG, dossier |
 | **CADe_SIMU schematic** | *(none)* | Extensionless stream (magic-sniffed) | Full components, wires, nets, SVG, dossier |
@@ -41,7 +41,7 @@ English | [Español](README.es.md)
 
 ### Local CLI
 ```bash
-open-cimu --version                    # open-cimu 0.2.0
+open-cimu --version                    # open-cimu 0.3.0
 open-cimu inspect path/to/project.cad  # human summary (or extensionless file / .zip)
 open-cimu inspect path/to/project --json
 open-cimu report path/to/project.cad -o dossier.html --json-out project.json --csv-out bom.csv

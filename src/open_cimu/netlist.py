@@ -333,6 +333,23 @@ def extract_netlist(
     return nets, findings
 
 
+def prefix_net_names(dossiers: list) -> None:
+    """Deterministically prefix net names by sheet index for multi-sheet projects.
+
+    When ``dossiers`` contains more than one sheet (e.g. several CADe_SIMU
+    streams inside one ``.zip``), every named net is prefixed ``S<idx>:``
+    (1-based, ``S1:+24V``, ``S2:+24V``, ...). Single-sheet projects keep their
+    names untouched (100% backward-compatible). ``CadNet.rail`` semantics are
+    intentionally NOT changed (rung solving and wire coloring depend on it).
+    """
+    if len(dossiers) <= 1:
+        return
+    for sidx, dossier in enumerate(dossiers, start=1):
+        for net in dossier.nets:
+            if net.name:
+                net.name = f"S{sidx}:{net.name}"
+
+
 __all__ = [
     "CYLINDER_CODES",
     "PIN_OFFSETS",
@@ -341,5 +358,6 @@ __all__ = [
     "RAIL_PIN_NAMES",
     "component_pins",
     "extract_netlist",
+    "prefix_net_names",
     "wires_touching",
 ]

@@ -13,11 +13,10 @@ import sys
 from pathlib import Path
 
 from open_cimu import __version__
-from open_cimu.analysis import analyze_dossier
+from open_cimu.analysis import analyze_streams
 from open_cimu.detector import find_cad_streams
-from open_cimu.export import export_csv, export_json
+from open_cimu.export import export_bundle_json, export_csv
 from open_cimu.limits import LimitExceededError
-from open_cimu.parser_cad import parse_stream
 from open_cimu.render_html import render_dossier_html
 
 
@@ -49,7 +48,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def load_dossiers(path: str) -> list:
     """Detect + parse + analyze every CADe_SIMU stream reachable from ``path``."""
     streams = find_cad_streams(path)
-    return [analyze_dossier(parse_stream(s.display_name, s.data)) for s in streams]
+    return analyze_streams(streams)
 
 
 def _print_summary(dossier) -> None:
@@ -105,7 +104,10 @@ def main(argv: list[str] | None = None) -> int:
             payload = [d.to_dict() for d in dossiers]
             print(json.dumps(payload if len(payload) > 1 else payload[0], indent=2))
         else:
-            for dossier in dossiers:
+            multi = len(dossiers) > 1
+            for sidx, dossier in enumerate(dossiers, start=1):
+                if multi:
+                    print(f"--- sheet {sidx}/{len(dossiers)}: {dossier.source} ---")
                 _print_summary(dossier)
         return 0
 
@@ -116,13 +118,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {out}")
         if args.json_out:
             json_path = Path(args.json_out)
-            json_path.write_text(export_json(dossiers[0]), encoding="utf-8")
+            json_path.write_text(
+                export_bundle_json(dossiers, Path(args.path).name), encoding="utf-8"
+            )
             print(f"wrote {json_path}")
         if args.csv_out:
             csv_path = Path(args.csv_out)
-            csv_path.write_text(
-                "".join(export_csv(d) for d in dossiers), encoding="utf-8"
-            )
+            csv_path.write_text(export_csv(dossiers), encoding="utf-8")
             print(f"wrote {csv_path}")
         return 0
 

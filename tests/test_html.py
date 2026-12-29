@@ -35,7 +35,7 @@ def test_dossier_payload_is_parseable_json() -> None:
     )
     assert match
     payload = json.loads(match.group(1))
-    assert payload["version"] == "0.2.0"
+    assert payload["version"] == "0.3.0"
     sheet = payload["sheets"][0]
     assert sheet["summary"]["components"] == 5
     assert len(sheet["nets"]) >= 3

@@ -3,6 +3,10 @@
 One export layer for every artifact: ``cli.py`` and ``render_html.py`` both
 consume these functions, and all CSV cells pass through ``csv_safe_cell()``
 (OWASP formula-injection neutralization).
+
+Multi-sheet dossiers (several CADe_SIMU streams in one ``.zip``) add a
+``sheet`` column to BOM and PLC I/O CSVs and ``(* Sheet N: <name> *)``
+section headers to ST listings; single-sheet schemas stay byte-compatible.
 """
 
 from __future__ import annotations
@@ -21,6 +25,10 @@ PLC_IO_CSV_HEADER = (
     "plc", "terminal", "direction", "field_device", "field_device_type",
     "net", "pneumatic", "logic_usage", "mapped",
 )
+
+
+def _as_list(dossiers: ProjectDossier | list[ProjectDossier]) -> list[ProjectDossier]:
+    return list(dossiers) if isinstance(dossiers, list) else [dossiers]
 
 
 def csv_safe_cell(value: object) -> str:
@@ -44,14 +52,32 @@ def export_json(dossier: ProjectDossier) -> str:
     return json.dumps(dossier.to_dict(), indent=2, ensure_ascii=False)
 
 
-def export_csv(dossier: ProjectDossier) -> str:
-    """BOM rows as CSV with formula-neutralized cells."""
+def export_bundle_json(dossiers: ProjectDossier | list[ProjectDossier], source_name: str = "") -> str:
+    """JSON for a whole (possibly multi-sheet) project.
+
+    Single-sheet projects keep the single dossier object; multi-sheet
+    projects emit ``{"source": ..., "sheets": [...]}`` so no sheet is dropped.
+    """
+    sheets = _as_list(dossiers)
+    if len(sheets) == 1:
+        return export_json(sheets[0])
+    return json.dumps(
+        {"source": source_name, "sheets": [d.to_dict() for d in sheets]},
+        indent=2,
+        ensure_ascii=False,
+    )
+
+
+def export_csv(dossiers: ProjectDossier | list[ProjectDossier]) -> str:
+    """BOM rows as CSV; a ``sheet`` column is added for multi-sheet projects."""
+    sheets = _as_list(dossiers)
+    multi = len(sheets) > 1
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(BOM_CSV_HEADER)
-    for c in dossier.components:
-        writer.writerow(
-            [
+    writer.writerow(("sheet", *BOM_CSV_HEADER) if multi else BOM_CSV_HEADER)
+    for dossier in sheets:
+        for c in dossier.components:
+            row = [
                 csv_safe_cell(c.rec_id),
                 csv_safe_cell(c.type_code),
                 csv_safe_cell(c.label),
@@ -62,18 +88,22 @@ def export_csv(dossier: ProjectDossier) -> str:
                 csv_safe_cell(c.net1),
                 csv_safe_cell(c.net2),
             ]
-        )
+            if multi:
+                row.insert(0, csv_safe_cell(dossier.source))
+            writer.writerow(row)
     return out.getvalue()
 
 
-def export_plc_io_csv(dossier: ProjectDossier) -> str:
-    """PLC I/O cross-reference table as CSV with formula-neutralized cells."""
+def export_plc_io_csv(dossiers: ProjectDossier | list[ProjectDossier]) -> str:
+    """PLC I/O cross-reference as CSV; a ``sheet`` column for multi-sheet projects."""
+    sheets = _as_list(dossiers)
+    multi = len(sheets) > 1
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(PLC_IO_CSV_HEADER)
-    for ch in dossier.plc_io:
-        writer.writerow(
-            [
+    writer.writerow(("sheet", *PLC_IO_CSV_HEADER) if multi else PLC_IO_CSV_HEADER)
+    for dossier in sheets:
+        for ch in dossier.plc_io:
+            row = [
                 csv_safe_cell(ch.plc_label),
                 csv_safe_cell(ch.terminal),
                 csv_safe_cell(ch.direction),
@@ -84,18 +114,30 @@ def export_plc_io_csv(dossier: ProjectDossier) -> str:
                 csv_safe_cell(ch.logic_usage),
                 csv_safe_cell("yes" if ch.mapped else "no"),
             ]
-        )
+            if multi:
+                row.insert(0, csv_safe_cell(dossier.source))
+            writer.writerow(row)
     return out.getvalue()
 
 
-def export_st(dossier: ProjectDossier) -> str:
-    """Solved rung equations as an IEC 61131-3 ST / Boolean listing."""
-    lines = [f"(* open-cimu rung equations - {dossier.source} *)"]
-    for eq in dossier.equations:
-        if eq.solved:
-            lines.append(eq.st)
-        else:
-            lines.append(f"(* {eq.coil_label}: rung could not be solved to a +24V rail *)")
+def export_st(dossiers: ProjectDossier | list[ProjectDossier]) -> str:
+    """Solved rung equations as an IEC 61131-3 ST / Boolean listing.
+
+    Multi-sheet projects get a clear ``(* Sheet N: <name> *)`` header per
+    sheet; single-sheet output stays byte-compatible with earlier releases.
+    """
+    sheets = _as_list(dossiers)
+    multi = len(sheets) > 1
+    lines: list[str] = []
+    for sidx, dossier in enumerate(sheets, start=1):
+        if multi:
+            lines.append(f"(* Sheet {sidx}: {dossier.source} *)")
+        lines.append(f"(* open-cimu rung equations - {dossier.source} *)")
+        for eq in dossier.equations:
+            if eq.solved:
+                lines.append(eq.st)
+            else:
+                lines.append(f"(* {eq.coil_label}: rung could not be solved to a +24V rail *)")
     return "\n".join(lines) + "\n"
 
 
@@ -103,6 +145,7 @@ __all__ = [
     "BOM_CSV_HEADER",
     "PLC_IO_CSV_HEADER",
     "csv_safe_cell",
+    "export_bundle_json",
     "export_csv",
     "export_json",
     "export_plc_io_csv",

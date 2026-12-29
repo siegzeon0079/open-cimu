@@ -22,10 +22,9 @@ _SRC_DIR = _REPO_ROOT / "src"
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
-from open_cimu.analysis import analyze_dossier
+from open_cimu.analysis import analyze_streams
 from open_cimu.detector import find_cad_streams
 from open_cimu.limits import LimitExceededError
-from open_cimu.parser_cad import parse_stream
 
 _DEFAULT_DIRS = ("Samples",)
 
@@ -35,7 +34,7 @@ def run_one(path: Path) -> dict[str, object]:
     started = time.monotonic()
     try:
         streams = find_cad_streams(path)
-        results = [analyze_dossier(parse_stream(s.display_name, s.data)) for s in streams]
+        results = analyze_streams(streams)
         elapsed = time.monotonic() - started
         counts = [r.summary_counts() for r in results]
         return {

@@ -7,9 +7,12 @@ rendering, or serialization logic lives here.
 
 from __future__ import annotations
 
+from open_cimu.detector import CadStream
 from open_cimu.lint import LintContext, run_lint
 from open_cimu.logic_solver import solve_rungs
 from open_cimu.model import ProjectDossier
+from open_cimu.netlist import prefix_net_names
+from open_cimu.parser_cad import parse_stream
 from open_cimu.plc_xref import build_xrefs
 
 
@@ -32,4 +35,17 @@ def analyze_dossier(dossier: ProjectDossier) -> ProjectDossier:
     return dossier
 
 
-__all__ = ["analyze_dossier"]
+def analyze_streams(streams: list[CadStream]) -> list[ProjectDossier]:
+    """Parse + analyze every detected stream as one multi-sheet project.
+
+    Sheets are parsed in the detector's deterministic order, then analyzed
+    independently. For multi-sheet projects the net names are prefixed
+    ``S<idx>:`` BEFORE analysis so PLC I/O channel net references stay
+    consistent (rung solving uses ``net.rail``, which is not prefixed).
+    """
+    dossiers = [parse_stream(s.display_name, s.data) for s in streams]
+    prefix_net_names(dossiers)
+    return [analyze_dossier(d) for d in dossiers]
+
+
+__all__ = ["analyze_dossier", "analyze_streams"]

@@ -1,11 +1,17 @@
 """Standalone ISA-101.01 HTML dossier renderer (thin presentation layer only).
 
-Consumes a fully analyzed :class:`ProjectDossier` — no analysis, lint, or
-serialization logic lives here (see ``analysis.py`` and ``export.py``). The
-dossier is a single self-contained ``.html`` file: inline CSS (ISA-101
-tokens), inline JS (tab navigation, theme/language persistence, CSV/JSON/ST
-export via the shared neutralization rules), a restrictive CSP meta header,
-and the analyzed payload embedded as JSON. Zero external resources.
+Consumes fully analyzed :class:`ProjectDossier` objects — no analysis, lint,
+or serialization logic lives here (see ``analysis.py`` and ``export.py``).
+The dossier is a single self-contained ``.html`` file: inline CSS (ISA-101
+tokens), inline JS (tab navigation, per-sheet selector, theme/language
+persistence, project-wide CSV/JSON/ST export via the shared neutralization
+rules), a restrictive CSP meta header, and the analyzed payload embedded as
+JSON. Zero external resources and zero ``innerHTML`` (pure DOM construction).
+
+Multi-sheet dossiers (several CADe_SIMU streams in one ``.zip``) render every
+sheet's SVG and offer a localized sheet selector that switches the active
+sheet across all tabs and the header KPI pills; exports always cover the
+whole project (``sheet`` CSV column, ``(* Sheet N: ... *)`` ST headers).
 """
 
 from __future__ import annotations
@@ -56,7 +62,7 @@ ES_MESSAGES = _ES_MESSAGES
 def _payload(dossiers: list[ProjectDossier], source_name: str) -> str:
     data = {
         "source": source_name,
-        "version": "0.2.0",
+        "version": "0.3.0",
         "sheets": [d.to_dict() for d in dossiers],
     }
     # JSON-level escape keeps raw "<" out of the <script> data block
@@ -67,14 +73,18 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
     """Render the full standalone HTML dossier for one or more analyzed sheets."""
     source_name = source_name or (dossiers[0].source if dossiers else "project")
     title = dossiers[0].sheet.titleblock.get("title", "") or source_name
-    svg_blocks = "\n".join(
-        f'<div class="sheet-card"><div class="sheet-head"><span class="sheet-name">'
-        f"{html_mod.escape(d.source)}</span>"
-        f'<span class="pill">{html_mod.escape(str(int(d.sheet.width)))} x '
-        f'{html_mod.escape(str(int(d.sheet.height)))}</span></div>'
-        f'<div class="sheet-body">{render_sheet_svg(d, embed=True)}</div></div>'
-        for d in dossiers
-    )
+    svg_parts: list[str] = []
+    for i, d in enumerate(dossiers):
+        hidden = "" if i == 0 else ' style="display:none"'
+        svg_parts.append(
+            f'<div class="sheet-card" data-sheet-index="{i}"{hidden}>'
+            f'<div class="sheet-head"><span class="sheet-name">{html_mod.escape(d.source)}</span>'
+            f'<span class="pill">Sheet {i + 1}/{len(dossiers)}</span>'
+            f'<span class="pill">{html_mod.escape(str(int(d.sheet.width)))} x '
+            f'{html_mod.escape(str(int(d.sheet.height)))}</span></div>'
+            f'<div class="sheet-body">{render_sheet_svg(d, embed=True)}</div></div>'
+        )
+    svg_blocks = "\n".join(svg_parts)
     tabs_html = "\n".join(
         f'<button class="tab-btn{" active" if i == 0 else ""}" data-tab="{tid}" '
         f'data-en="{en}" data-es="{es}">{en}</button>'
@@ -121,6 +131,10 @@ button:hover {{ border-color:#2563EB; }}
 .seg {{ display:inline-flex; border:1px solid var(--border); border-radius:4px; overflow:hidden; }}
 .seg button {{ border:0; border-radius:0; }}
 .seg button.active {{ background:#2563EB; color:#FFFFFF; }}
+.sheet-select {{ height:28px; padding:0 26px 0 10px; font-size:12px; font-weight:600;
+ border-radius:4px; border:1px solid var(--border); background-color:var(--bg-elevated);
+ color:var(--ink-primary); }}
+.sheet-select:focus-visible {{ outline:2px solid #2563EB; }}
 main {{ padding:12px; max-width:none; }}
 .kpis {{ display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }}
 .kpi {{ display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 10px;
@@ -162,7 +176,7 @@ td.num, th.num {{ font-variant-numeric:tabular-nums; }}
 .sheet-card {{ background:var(--bg-elevated); border:1px solid var(--border); border-radius:6px;
  overflow:hidden; margin-bottom:12px; }}
 .sheet-head {{ display:flex; align-items:center; justify-content:space-between; padding:8px 14px;
- background:var(--bg-surface); border-bottom:1px solid var(--border); }}
+ background:var(--bg-surface); border-bottom:1px solid var(--border); gap:8px; }}
 .sheet-name {{ font-size:14px; font-weight:700; }}
 .pill {{ font-size:11px; font-weight:600; padding:2px 7px; border-radius:4px;
  border:1px solid var(--border); color:var(--ink-secondary);
@@ -183,6 +197,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
 <header>
   <h1>{html_mod.escape(title)}</h1>
   <div class="hdr-right">
+    <select id="sheet-select" class="sheet-select" aria-label="Sheet selector"></select>
     <span class="badge badge-info" data-en="Local-only inspector" data-es="Inspector solo local">Local-only inspector</span>
     <div class="seg" id="lang-seg">
       <button id="lang-en" class="active">EN</button><button id="lang-es">ES</button>
@@ -205,9 +220,12 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
   "use strict";
   var ES_MESSAGES = {json.dumps(_ES_MESSAGES)};
   var payload = JSON.parse(document.getElementById("cimu-data").textContent);
-  var sheet = payload.sheets[0] || {{summary: {{}}}};
-  var summary = sheet.summary || {{}};
+  var multiSheet = payload.sheets.length > 1;
+  var activeIdx = 0;
+  var lang = "en";
+  var activeTab = "schematics";
 
+  function sheet() {{ return payload.sheets[activeIdx]; }}
   function el(tag, cls, text) {{
     var node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -239,9 +257,8 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     return tpl.replace("{{d1}}", d[0] || "").replace("{{d2}}", d[1] || "")
               .replace("{{d3}}", d[2] || "");
   }}
-  var lang = "en";
 
-  // KPI pills
+  // KPI pills (values update from the ACTIVE sheet; sheet count is project-wide)
   var kpiMap = [
     ["records", "Records", "Registros"], ["components", "Components", "Componentes"],
     ["wires", "Wires", "Cables"], ["nets", "Nets", "Nets"],
@@ -259,9 +276,26 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     lbl.dataset.en = k[1]; lbl.dataset.es = k[2];
     lbl.style.cssText = "color:var(--ink-secondary);font-weight:500";
     pill.appendChild(lbl);
-    pill.appendChild(el("span", "", summary[k[0]] !== undefined ? summary[k[0]] : 0));
+    pill.appendChild(el("span", "kpi-val", 0));
+    pill.querySelector(".kpi-val").dataset.kpi = k[0];
     kpis.appendChild(pill);
   }});
+  if (multiSheet) {{
+    var totalPill = el("span", "kpi");
+    var lbl = el("span", "kpi-lbl", "Sheets");
+    lbl.dataset.en = "Sheets"; lbl.dataset.es = "Hojas";
+    lbl.style.cssText = "color:var(--ink-secondary);font-weight:500";
+    totalPill.appendChild(lbl);
+    totalPill.appendChild(el("span", "", payload.sheets.length));
+    kpis.appendChild(totalPill);
+  }}
+  function updateKpis() {{
+    var summary = sheet().summary || {{}};
+    kpis.querySelectorAll("[data-kpi]").forEach(function (node) {{
+      var key = node.dataset.kpi;
+      node.textContent = summary[key] !== undefined ? summary[key] : 0;
+    }});
+  }}
 
   function table(headers, rows, monoCols) {{
     var card = el("div", "card");
@@ -296,7 +330,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
   }}
 
   function renderComponents() {{
-    var rows = sheet.components.map(function (c) {{
+    var rows = sheet().components.map(function (c) {{
       return [c.rec_id, c.type_code, c.label, c.description,
         c.x, c.y, c.w, c.h, c.net1, c.net2,
         {{__badge: true, sev: c.mapped ? "info" : "warning",
@@ -307,7 +341,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
   }}
 
   function renderNetlist() {{
-    var rows = sheet.nets.map(function (n) {{
+    var rows = sheet().nets.map(function (n) {{
       return [n.net_id, n.name || (n.rail || "-"), n.points.length,
         n.wire_idxs.join(", "),
         n.pins.map(function (p) {{ return (p.label || p.type_code) + ":" + p.pin; }}).join(", ") || "-"];
@@ -317,7 +351,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
 
   function renderPlcIo() {{
     var wrap = el("div");
-    var rows = (sheet.plc_io || []).map(function (ch) {{
+    var rows = (sheet().plc_io || []).map(function (ch) {{
       return [ch.plc_label + " (" + ch.plc_type + ")", ch.terminal,
         {{__badge: true, sev: ch.direction === "output" ? "warning" : "info",
           text: ch.direction.toUpperCase()}},
@@ -331,7 +365,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     }}
     wrap.appendChild(table(["plc", "terminal", "dir", "field device",
       "pneumatic link", "logic usage", "status"], rows, ["terminal", "field device"]));
-    var eqs = (sheet.equations || []).filter(function (e) {{ return e.solved; }});
+    var eqs = (sheet().equations || []).filter(function (e) {{ return e.solved; }});
     if (eqs.length) {{
       var card = el("div", "card");
       var head = el("div", "card-head");
@@ -339,14 +373,14 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
       t1.dataset.en = "Boolean / ST Rung Equations";
       t1.dataset.es = "Ecuaciones de Rung Booleanas / ST";
       head.appendChild(t1);
-      head.appendChild(el("span", "pill", eqs.length + " / " + (sheet.equations || []).length));
+      head.appendChild(el("span", "pill", eqs.length + " / " + (sheet().equations || []).length));
       card.appendChild(head);
       var well = el("pre", "st-well");
       well.textContent = eqs.map(function (e) {{ return e.st; }}).join("\\n");
       card.appendChild(well);
       wrap.appendChild(card);
     }}
-    var links = sheet.pneumatic_links || [];
+    var links = sheet().pneumatic_links || [];
     if (links.length) {{
       var card2 = el("div", "card");
       var head2 = el("div", "card-head");
@@ -370,11 +404,11 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
   }}
 
   function renderLint() {{
-    var parseRows = (sheet.findings || []).map(function (f) {{
+    var parseRows = (sheet().findings || []).map(function (f) {{
       return [f.code, {{__badge: true, sev: f.severity, text: f.severity.toUpperCase()}},
         {{__loc: true, code: f.code, message: f.message, detail: f.detail}}];
     }});
-    var lintRows = (sheet.lint_findings || []).map(function (f) {{
+    var lintRows = (sheet().lint_findings || []).map(function (f) {{
       return [f.code, {{__badge: true, sev: f.severity, text: f.severity.toUpperCase()}},
         {{__loc: true, code: f.code, message: f.message, detail: f.detail}}];
     }});
@@ -406,6 +440,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     return wrap;
   }}
 
+  // Project-wide exports (ALL sheets; sheet column + ST headers when multi)
   function renderExport() {{
     var wrap = el("div", "export-btns");
     function btn(textEn, textEs, fn, primary) {{
@@ -418,28 +453,46 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
       download("project.json", JSON.stringify(payload, null, 2), "application/json");
     }}, true);
     btn("Download bom.csv", "Descargar bom.csv", function () {{
-      var lines = [["rec_id", "type_code", "label", "family", "description", "x", "y",
-        "net1", "net2"].join(",")];
-      sheet.components.forEach(function (c) {{
-        lines.push([c.rec_id, c.type_code, c.label, c.family, c.description, c.x, c.y,
-          c.net1, c.net2].map(csvSafe).join(","));
+      var lines = [];
+      if (multiSheet) lines.push(["sheet", "rec_id", "type_code", "label", "family",
+        "description", "x", "y", "net1", "net2"].join(","));
+      else lines.push(["rec_id", "type_code", "label", "family", "description", "x", "y",
+        "net1", "net2"].join(","));
+      payload.sheets.forEach(function (sh) {{
+        sh.components.forEach(function (c) {{
+          var row = [c.rec_id, c.type_code, c.label, c.family, c.description, c.x, c.y,
+            c.net1, c.net2].map(csvSafe);
+          if (multiSheet) row.unshift(csvSafe(sh.source));
+          lines.push(row.join(","));
+        }});
       }});
       download("bom.csv", lines.join("\\n"), "text/csv");
     }});
     btn("Download plc_io.csv", "Descargar plc_io.csv", function () {{
-      var lines = [["plc", "terminal", "direction", "field_device", "field_device_type",
-        "net", "pneumatic", "logic_usage", "mapped"].join(",")];
-      (sheet.plc_io || []).forEach(function (ch) {{
-        lines.push([ch.plc_label, ch.terminal, ch.direction, ch.field_device,
-          ch.field_device_type, ch.net, ch.pneumatic, ch.logic_usage,
-          ch.mapped ? "yes" : "no"].map(csvSafe).join(","));
+      var lines = [];
+      if (multiSheet) lines.push(["sheet", "plc", "terminal", "direction", "field_device",
+        "field_device_type", "net", "pneumatic", "logic_usage", "mapped"].join(","));
+      else lines.push(["plc", "terminal", "direction", "field_device", "field_device_type",
+        "net", "pneumatic", "logic_usage", "mapped"].join(","));
+      payload.sheets.forEach(function (sh) {{
+        (sh.plc_io || []).forEach(function (ch) {{
+          var row = [ch.plc_label, ch.terminal, ch.direction, ch.field_device,
+            ch.field_device_type, ch.net, ch.pneumatic, ch.logic_usage,
+            ch.mapped ? "yes" : "no"].map(csvSafe);
+          if (multiSheet) row.unshift(csvSafe(sh.source));
+          lines.push(row.join(","));
+        }});
       }});
       download("plc_io.csv", lines.join("\\n"), "text/csv");
     }});
     btn("Download logic.st", "Descargar logic.st", function () {{
-      var out = ["(* open-cimu rung equations - " + payload.source + " *)"];
-      (sheet.equations || []).forEach(function (e) {{
-        out.push(e.solved ? e.st : "(* " + e.coil_label + ": unsolved rung *)");
+      var out = [];
+      payload.sheets.forEach(function (sh, i) {{
+        if (multiSheet) out.push("(* Sheet " + (i + 1) + ": " + sh.source + " *)");
+        out.push("(* open-cimu rung equations - " + sh.source + " *)");
+        (sh.equations || []).forEach(function (e) {{
+          out.push(e.solved ? e.st : "(* " + e.coil_label + ": unsolved rung *)");
+        }});
       }});
       download("logic.st", out.join("\\n") + "\\n", "text/plain");
     }});
@@ -455,9 +508,33 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     components: renderComponents, netlist: renderNetlist, plcio: renderPlcIo,
     lint: renderLint, export: renderExport
   }};
-  Object.keys(renderers).forEach(function (tid) {{
-    var panel = document.getElementById("panel-" + tid);
-    if (panel) panel.appendChild(renderers[tid]());
+
+  // Sheet selector: switches the active sheet across ALL tabs + header KPIs
+  var sheetSelect = document.getElementById("sheet-select");
+  function buildSheetOptions() {{
+    sheetSelect.replaceChildren();
+    payload.sheets.forEach(function (sh, i) {{
+      var prefix = lang === "es" ? "Hoja " : "Sheet ";
+      var opt = el("option", "", prefix + (i + 1) + ": " + sh.source);
+      opt.value = String(i);
+      sheetSelect.appendChild(opt);
+    }});
+    sheetSelect.value = String(activeIdx);
+  }}
+  function switchSheet(idx) {{
+    activeIdx = idx;
+    updateKpis();
+    document.querySelectorAll("[data-sheet-index]").forEach(function (node) {{
+      node.style.display = Number(node.dataset.sheetIndex) === activeIdx ? "" : "none";
+    }});
+    Object.keys(renderers).forEach(function (tid) {{
+      var panel = document.getElementById("panel-" + tid);
+      panel.replaceChildren(renderers[tid]());
+    }});
+    localizeLintMessages();
+  }}
+  sheetSelect.addEventListener("change", function () {{
+    switchSheet(Number(sheetSelect.value));
   }});
 
   // Tabs
@@ -468,13 +545,13 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     if (!btn) return;
     document.querySelectorAll(".tab-btn").forEach(function (b) {{ b.classList.remove("active"); }});
     btn.classList.add("active");
-    var tid = btn.dataset.tab;
+    activeTab = btn.dataset.tab;
     document.querySelectorAll(".tab-panel").forEach(function (p) {{
       p.classList.remove("active");
     }});
-    var panel = document.getElementById("panel-" + tid);
+    var panel = document.getElementById("panel-" + activeTab);
     if (panel) panel.classList.add("active");
-    schematicsWrap.style.display = tid === "schematics" ? "" : "none";
+    schematicsWrap.style.display = activeTab === "schematics" ? "" : "none";
   }});
 
   // Theme toggle
@@ -490,7 +567,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     setTheme(root.dataset.theme === "dark" ? "light" : "dark");
   }});
 
-  // Language toggle (EN/ES) with lint message localization
+  // Language toggle (EN/ES) with lint + sheet selector localization
   function localizeLintMessages() {{
     document.querySelectorAll("[data-lint-code]").forEach(function (td) {{
       var code = td.dataset.lintCode;
@@ -507,6 +584,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     document.documentElement.lang = lang;
     document.getElementById("lang-en").classList.toggle("active", lang === "en");
     document.getElementById("lang-es").classList.toggle("active", lang === "es");
+    buildSheetOptions();
     localizeLintMessages();
     try {{ localStorage.setItem("cimu-lang", lang); }} catch (e) {{ /* private mode */ }}
   }}
@@ -515,6 +593,11 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
   if (savedLang) setLang(savedLang);
   document.getElementById("lang-en").addEventListener("click", function () {{ setLang("en"); }});
   document.getElementById("lang-es").addEventListener("click", function () {{ setLang("es"); }});
+
+  // init: selector hidden for single-sheet projects
+  sheetSelect.hidden = !multiSheet;
+  buildSheetOptions();
+  switchSheet(0);
 }})();
 </script>
 </body>

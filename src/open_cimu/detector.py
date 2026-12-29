@@ -97,13 +97,23 @@ def _walk_zip(
                 out.append(CadStream(name=info.filename, data=member, origin=chain))
 
 
+def _normalized_member_path(name: str) -> str:
+    """Normalized archive member path for deterministic cross-platform ordering."""
+    normalized = name.replace("\\", "/")
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    return normalized.lstrip("/").lower()
+
+
 def find_cad_streams(path: str | Path) -> list[CadStream]:
     """Detect and load every CADe_SIMU stream reachable from ``path``.
 
     ``path`` may be a plain ``.cad``/extensionless file or a ``.zip`` wrapper
     archive (recursive up to ``MAX_ZIP_DEPTH`` with a shared cumulative
-    decompressed-byte budget). Raises ``LimitExceededError`` when a bounded
-    resource limit is exceeded and ``ValueError`` when no stream is found.
+    decompressed-byte budget). Streams are returned in deterministic order
+    sorted by normalized archive member path. Raises ``LimitExceededError``
+    when a bounded resource limit is exceeded and ``ValueError`` when no
+    stream is found.
     """
     p = Path(path)
     raw = p.read_bytes()
@@ -115,6 +125,7 @@ def find_cad_streams(path: str | Path) -> list[CadStream]:
         _walk_zip(raw, (p.name,), 1, _ZipBudget(), streams)
         if not streams:
             raise ValueError(f"no CADe_SIMU stream found inside zip archive: {p.name}")
+        streams.sort(key=lambda s: (_normalized_member_path(s.name), s.name))
         return streams
 
     if not is_candidate_name(p.name):

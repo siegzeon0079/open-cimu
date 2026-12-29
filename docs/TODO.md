@@ -3,8 +3,8 @@
 ## v0.1.x (C1.x — Core)
 
 - [x] C1.1 — Core parser, netlist, SVG schematics, HTML dossier, CLI, tests, docs.
-- [ ] C1.2 — Multi-sheet projects: several `CADe_SIMU` streams in one `.zip` dossier
-      with a per-sheet selector and cross-sheet net prefixing.
+- [x] C1.2 — Multi-sheet projects: several `CADe_SIMU` streams in one `.zip` dossier
+      with a per-sheet selector, cross-sheet net prefixing, and multi-sheet exports.
 - [x] C1.3 — Modular Ladder/FBD rung Boolean/ST solver, PLC I/O + pneumatic
       cross-reference, and rule-based lint engine (7 rules).
 - [ ] C1.4 — Pneumatic sequence-of-motion (A+/A-) summary tables from the
