@@ -5,9 +5,13 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 [English](README.md) | Español
 
 [![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.9.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.0)
+[![CI](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml/badge.svg)](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml)
+[![Pages](https://github.com/siegzeon0079/open-cimu/actions/workflows/pages.yml/badge.svg)](https://siegzeon0079.github.io/open-cimu/)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencias](https://img.shields.io/badge/dependencias-cero%20(stdlib)-16A34A)](#descripción-y-características-principales)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0F172A)](LICENSE)
+
+Demo en vivo (dossiers sintéticos): <https://siegzeon0079.github.io/open-cimu/>
 
 ---
 
