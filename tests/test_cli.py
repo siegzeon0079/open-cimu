@@ -33,7 +33,7 @@ def test_version_prints_and_exits_zero(capsys) -> None:
     with pytest.raises(SystemExit) as excinfo:
         main(["--version"])
     assert excinfo.value.code == 0
-    assert capsys.readouterr().out.strip() == "open-cimu 0.1.0"
+    assert capsys.readouterr().out.strip() == "open-cimu 0.2.0"
 
 
 def test_inspect_human_summary(cad_file, capsys) -> None:
@@ -43,6 +43,9 @@ def test_inspect_human_summary(cad_file, capsys) -> None:
     assert "components: 5" in out
     assert "nets:" in out
     assert "sheet: 400 x 400" in out
+    assert "coils solved: 1/1" in out
+    assert "rung equations (Boolean / ST):" in out
+    assert "Q1 := S1 AND K1;" in out
 
 
 def test_inspect_json(cad_file, capsys) -> None:
@@ -52,6 +55,11 @@ def test_inspect_json(cad_file, capsys) -> None:
     assert payload["sheet"]["width"] == 400.0
     assert len(payload["nets"]) >= 3
     assert any(c["type_code"] == "8000" for c in payload["components"])
+    # C1.3 surfaces: equations, plc_io, and lint in inspect --json
+    assert payload["summary"]["coils_solved"] == 1
+    assert payload["equations"][0]["st"] == "Q1 := S1 AND K1;"
+    assert payload["plc_io"] == []
+    assert payload["lint_findings"] == []
 
 
 def test_inspect_extensionless(extensionless_file, capsys) -> None:

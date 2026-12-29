@@ -4,7 +4,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 [English](README.md) | Español
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.1.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.1.0)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.2.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.2.0)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencias](https://img.shields.io/badge/dependencias-cero%20(stdlib)-16A34A)](#descripción-y-características-principales)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0F172A)](LICENSE)
@@ -17,16 +17,19 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 - **Detección de Flujos CADe_SIMU:** Rastrea la cabecera `CADe_SIMU*` por magia de bytes en archivos `.cad` y sin extension, mas archivos contenedores `.zip` (recursivo hasta `MAX_ZIP_DEPTH = 3` con presupuesto acumulativo compartido de bytes descomprimidos).
 - **Parser de Registros Clean-Room:** Tokenizador exacto de longitud variable para el flujo cp1252 de una sola linea — registros estandar de 25 tokens, registros de 26 tokens para cilindros neumaticos (`10500`/`10501`), tamano de hoja del trailer (`279x210`, `400x400`, ...) y metadatos del cajetin (fecha, titulo).
 - **30 Codigos de Tipo Verificados:** Motores (`1002`), rieles de alimentacion (`3008`/`3009`/`3000`/`3001`/`3003`/`3010`), cables y uniones (`4000`/`4001`/`4009`/`4018`/`4019`), entradas de campo (`8000`/`8004`/`8008`/`8012`), salidas de campo (`9003`/`9008`), puertas FBD (`10000`/`10010`), simbolos ladder (`10050`/`10051`/`10060`/`10061`/`10062`/`10066` TON), modulos PLC (`10202` LOGO!, `10203` S7-1200, IP en la cola del registro) y cilindros neumaticos (`10500`/`10501`). Los codigos no mapeados degradan con elegancia conservando la geometria exacta, la etiqueta y las conexiones de red.
-- **Netlist Electrica con Union-Find:** Extraccion de la netlist sobre extremos de cables, puntos de union y geometria de pines de componentes, con los ids `net1`/`net2` declarados en el archivo como verificacion cruzada secundaria (los cables puerta-bobina no simulados pueden llevar `net_id = 0` y se recuperan geometricamente).
+- **Netlist Electrica con Union-Find:** Extraccion de la netlist sobre extremos de cables, puntos de union (garantia de union-en-segmento para T-juntas ortogonales), abutments pin-a-pin coincidentes y geometria exacta de pines, con los ids `net1`/`net2` declarados en el archivo como verificacion cruzada secundaria (los cables puerta-bobina no simulados pueden llevar `net_id = 0` y se recuperan geometricamente). Todas las aristas y referencias cruzadas se clavean por un indice secuencial de registro — `rec_id` no es unico en archivos reales.
+- **Solver Booleano / ST de Rungs Ladder/FBD:** Cada bobina (`=`/`S`/`R`) se resuelve por retrotrazado estricto de derecha a izquierda a traves de contactos, puertas FBD y temporizadores TON hasta el riel `+24V`, con memoizacion, guarda de ciclos y un registro de manejadores de bloques para bloques futuros (`TOF`, `CTU`, `CTD`, `NOT`, `XOR`). La salida es texto ST / Booleano IEC 61131-3 deterministico, ordenado por posicion de bobina.
+- **Referencia Cruzada E/S PLC y Neumatica:** Los terminales LOGO! y S7-1200 se trazan hasta los dispositivos de campo cableados y se referencian cruzadamente contra el uso de contactos y los accionadores de bobinas; los finales de carrera y solenoides se vinculan a sus cilindros neumaticos por subcampos de etiqueta (roles extender / retraer / retraido / extendido).
+- **Motor de Lint Basado en Reglas:** Siete reglas independientes — entradas cableadas sin uso, salidas cableadas sin accionar, referencias de logica sin cablear, bobinas normales duplicadas, diferencias de mayusculas en etiquetas y solenoides compartidos entre cilindros — cada una una funcion pequena registrada en una tupla.
 - **Esquematicos SVG con Temas:** Hojas completas con dimensiones reales, rieles de alimentacion y cables codificados por color, glifos IEC 60617 nítidos para cada codigo mapeado y cajas delimitadoras etiquetadas para codigos no mapeados — tokens CSS ISA-101 Oscuro/Claro en todo el render.
-- **Dossier HTML Interactivo ISA-101.01:** Diseno de 6 pestañas (`Esquemas`, `Componentes (BOM)`, `Netlist / Cables`, `E/S del PLC`, `Diagnostico`, `Exportar`), tema Claro/Oscuro, selector `EN | ES`, cabecera meta CSP restrictiva y neutralizacion de inyeccion de formulas CSV en cada exportacion.
+- **Dossier HTML Interactivo ISA-101.01:** Diseno de 6 pestañas (`Esquemas`, `Componentes (BOM)`, `Netlist / Cables`, `E/S del PLC` + panel de ecuaciones Booleanas/ST, `Diagnostico`, `Exportar`), tema Claro/Oscuro, selector `EN | ES` con mensajes de lint localizados, cabecera meta CSP restrictiva y neutralizacion de inyeccion de formulas CSV en cada exportacion.
 - **Seguridad y Proteccion:** Limites de recursos acotados (`limits.py`) contra bombas zip y conteos de registros desbocados, defensa contra rupturas de script en payloads JSON, neutralizacion de formulas CSV (`csv_safe_cell()`) e inspeccion local 100% de solo lectura.
 
 ---
 
 ## Matriz de Formatos Soportados
 
-| Formato | Extension | Descripción | Estado `v0.1.0` |
+| Formato | Extension | Descripción | Estado `v0.2.0` |
 | :--- | :--- | :--- | :--- |
 | **Esquematico CADe_SIMU** | `.cad` | Flujo cp1252 de una linea `CADe_SIMU*` | Componentes, cables, nets, SVG y dossier completos |
 | **Esquematico CADe_SIMU** | *(ninguna)* | Flujo sin extension (detectado por magia) | Componentes, cables, nets, SVG y dossier completos |
@@ -38,7 +41,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 ### CLI Local
 ```bash
-open-cimu --version                    # open-cimu 0.1.0
+open-cimu --version                    # open-cimu 0.2.0
 open-cimu inspect ruta/proyecto.cad    # resumen legible (o archivo sin extension / .zip)
 open-cimu inspect ruta/proyecto --json
 open-cimu report ruta/proyecto.cad -o dossier.html --json-out project.json --csv-out bom.csv

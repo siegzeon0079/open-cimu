@@ -239,14 +239,14 @@ def _net_classes(dossier: ProjectDossier) -> dict[int, str]:
 
 
 def _plc_pin_labels(dossier: ProjectDossier) -> dict[int, list[tuple[float, float, str]]]:
-    """Touched PLC terminal pins per rec_id: {rec_id: [(x, y, pin_name), ...]}."""
+    """Touched PLC terminal pins per record idx: {idx: [(x, y, pin_name), ...]}."""
     out: dict[int, list[tuple[float, float, str]]] = {}
     for net in dossier.nets:
         for pin in net.pins:
             if pin.get("family") == "plc":
                 point = pin.get("point")
                 if point:
-                    out.setdefault(int(pin["rec_id"]), []).append(
+                    out.setdefault(int(pin["idx"]), []).append(
                         (float(point[0]), float(point[1]), str(pin.get("pin", "")))
                     )
     return out

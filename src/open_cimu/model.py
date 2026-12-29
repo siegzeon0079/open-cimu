@@ -1,4 +1,9 @@
-"""Clean data model for parsed CADe_SIMU projects (components, wires, nets, sheet)."""
+"""Clean data model for parsed CADe_SIMU projects and analysis results.
+
+One-way data flow: ``parser -> netlist -> analysis -> model -> render/export``.
+Every component, wire, pin, and cross-reference is keyed by the sequential
+record index (``idx``) — ``rec_id`` is not unique in real files.
+"""
 
 from __future__ import annotations
 
@@ -9,8 +14,9 @@ from dataclasses import dataclass, field
 class CadComponent:
     """A placed schematic symbol (motor, rail, pushbutton, contact, PLC, cylinder...)."""
 
-    rec_id: int
-    type_code: str
+    idx: int = 0  # sequential record index (unique; rec_id is NOT)
+    rec_id: int = 0
+    type_code: str = ""
     label: str = ""
     pin_labels: list[str] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)
@@ -34,10 +40,16 @@ class CadComponent:
 
     def box(self) -> tuple[float, float, float, float]:
         """Absolute bounding box ``(x0, y0, x1, y1)`` of the symbol glyph."""
-        return (self.x + self.bx, self.y + self.by, self.x + self.bx + self.w, self.y + self.by + self.h)
+        return (
+            self.x + self.bx,
+            self.y + self.by,
+            self.x + self.bx + self.w,
+            self.y + self.by + self.h,
+        )
 
     def to_dict(self) -> dict[str, object]:
         return {
+            "idx": self.idx,
             "rec_id": self.rec_id,
             "type_code": self.type_code,
             "label": self.label,
@@ -66,7 +78,8 @@ class CadComponent:
 class CadWire:
     """A wire segment (4000/4009/4018/4019) or junction dot (4001)."""
 
-    rec_id: int
+    idx: int = 0  # sequential record index (unique; rec_id is NOT)
+    rec_id: int = 0
     kind: str = "wire"  # "wire" | "junction"
     x: float = 0.0
     y: float = 0.0
@@ -82,6 +95,7 @@ class CadWire:
 
     def to_dict(self) -> dict[str, object]:
         return {
+            "idx": self.idx,
             "rec_id": self.rec_id,
             "kind": self.kind,
             "type_code": self.type_code,
@@ -101,7 +115,7 @@ class CadNet:
     net_id: int = 0
     name: str = ""
     points: list[tuple[float, float]] = field(default_factory=list)
-    wire_ids: list[int] = field(default_factory=list)
+    wire_idxs: list[int] = field(default_factory=list)  # keyed by record idx
     pins: list[dict[str, object]] = field(default_factory=list)
     declared_ids: list[int] = field(default_factory=list)
     rail: str = ""
@@ -112,7 +126,7 @@ class CadNet:
             "name": self.name,
             "rail": self.rail,
             "points": [[p[0], p[1]] for p in self.points],
-            "wire_ids": list(self.wire_ids),
+            "wire_idxs": list(self.wire_idxs),
             "pins": list(self.pins),
             "declared_ids": list(self.declared_ids),
         }
@@ -139,11 +153,13 @@ class CadSheet:
 
 @dataclass
 class LintFinding:
-    """A parse / netlist diagnostic finding (lint tab + inspect output)."""
+    """A parse / netlist / lint diagnostic finding (lint tab + inspect output)."""
 
     code: str
     severity: str  # "error" | "warning" | "info"
     message: str
+    detail: str = ""  # dynamic part (labels, counts) for EN/ES localization
+    idx: int | None = None  # sequential record index of the flagged record
     rec_id: int | None = None
 
     def to_dict(self) -> dict[str, object]:
@@ -151,24 +167,129 @@ class LintFinding:
             "code": self.code,
             "severity": self.severity,
             "message": self.message,
+            "detail": self.detail,
+            "idx": self.idx,
             "rec_id": self.rec_id,
         }
 
 
 @dataclass
+class RungEquation:
+    """One solved Ladder/FBD rung: a coil and its driving Boolean/ST expression."""
+
+    coil_idx: int = 0  # record idx of the coil (10060 '=' / 10061 'S' / 10062 'R')
+    coil_label: str = ""
+    coil_kind: str = "="  # "=" | "S" | "R"
+    coil_type_code: str = ""
+    st: str = ""  # deterministic IEC 61131-3 ST / Boolean statement
+    expression: str = ""  # Boolean expression (right-hand side)
+    solved: bool = False
+    coil_x: float = 0.0
+    coil_y: float = 0.0
+    elements: list[dict[str, object]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "coil_idx": self.coil_idx,
+            "coil_label": self.coil_label,
+            "coil_kind": self.coil_kind,
+            "coil_type_code": self.coil_type_code,
+            "st": self.st,
+            "expression": self.expression,
+            "solved": self.solved,
+            "coil_x": self.coil_x,
+            "coil_y": self.coil_y,
+            "elements": list(self.elements),
+        }
+
+
+@dataclass
+class PlcIoChannel:
+    """One PLC terminal cross-referenced to its field device and logic usage."""
+
+    plc_idx: int = 0  # record idx of the 10202/10203 module
+    plc_label: str = ""
+    plc_type: str = ""  # "LOGO!" | "S7-1200"
+    terminal: str = ""  # "I1" | "I0.2" | "Q1" | "Q0.0" ...
+    direction: str = "input"  # "input" | "output"
+    field_device: str = ""  # label of the wired field device ("" when none)
+    field_device_type: str = ""  # description of the field device
+    field_device_idx: int | None = None
+    net: str = ""  # net name the terminal is wired to
+    logic_usage: str = ""  # human-readable logic cross-reference
+    logic_equations: list[str] = field(default_factory=list)  # driving/using ST
+    pneumatic: str = ""  # cylinder label(s) the field device acts on/senses
+    mapped: bool = False  # True when a field device is wired to the terminal
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "plc_idx": self.plc_idx,
+            "plc_label": self.plc_label,
+            "plc_type": self.plc_type,
+            "terminal": self.terminal,
+            "direction": self.direction,
+            "field_device": self.field_device,
+            "field_device_type": self.field_device_type,
+            "field_device_idx": self.field_device_idx,
+            "net": self.net,
+            "logic_usage": self.logic_usage,
+            "logic_equations": list(self.logic_equations),
+            "pneumatic": self.pneumatic,
+            "mapped": self.mapped,
+        }
+
+
+@dataclass
+class PneumaticLink:
+    """One pneumatic field device cross-referenced to the cylinder(s) it serves.
+
+    Device-centric: one link per distinct solenoid (9003) or limit switch
+    (8012) component matched against cylinder (10500/10501) tag subfields.
+    """
+
+    device_idx: int = 0
+    device_kind: str = "solenoid"  # "solenoid" | "limit_switch"
+    device_label: str = ""
+    device_type_code: str = ""
+    cylinders: list[dict[str, object]] = field(default_factory=list)
+    # each cylinder entry: {"idx", "label", "type_code", "role"}
+    # role: "extend" | "retract" | "retracted_sensor" | "extended_sensor"
+    plc_terminal: str = ""  # PLC terminal the device is wired to ("" when none)
+    logic_usage: str = ""  # coil/equation cross-reference
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "device_idx": self.device_idx,
+            "device_kind": self.device_kind,
+            "device_label": self.device_label,
+            "device_type_code": self.device_type_code,
+            "cylinders": list(self.cylinders),
+            "plc_terminal": self.plc_terminal,
+            "logic_usage": self.logic_usage,
+        }
+
+
+@dataclass
 class ProjectDossier:
-    """Full parsed project: components, wires, union-find nets, sheet, findings."""
+    """Full parsed + analyzed project: components, wires, nets, logic, I/O, lint."""
 
     source: str = ""
     components: list[CadComponent] = field(default_factory=list)
     wires: list[CadWire] = field(default_factory=list)
     nets: list[CadNet] = field(default_factory=list)
     sheet: CadSheet = field(default_factory=CadSheet)
-    findings: list[LintFinding] = field(default_factory=list)
+    findings: list[LintFinding] = field(default_factory=list)  # parse/netlist
     record_count: int = 0
+    equations: list[RungEquation] = field(default_factory=list)
+    plc_io: list[PlcIoChannel] = field(default_factory=list)
+    pneumatic_links: list[PneumaticLink] = field(default_factory=list)
+    lint_findings: list[LintFinding] = field(default_factory=list)  # rule engine
 
     def findings_by_severity(self, severity: str) -> list[LintFinding]:
         return [f for f in self.findings if f.severity == severity]
+
+    def lint_findings_by_severity(self, severity: str) -> list[LintFinding]:
+        return [f for f in self.lint_findings if f.severity == severity]
 
     def summary_counts(self) -> dict[str, object]:
         families: dict[str, int] = {}
@@ -193,6 +314,22 @@ class ProjectDossier:
             "sheet_width": self.sheet.width,
             "sheet_height": self.sheet.height,
             "by_family": families,
+            "coils": sum(
+                1 for e in self.equations
+            ),
+            "coils_solved": sum(1 for e in self.equations if e.solved),
+            "plc_inputs": sum(1 for ch in self.plc_io if ch.direction == "input"),
+            "plc_inputs_mapped": sum(
+                1 for ch in self.plc_io if ch.direction == "input" and ch.mapped
+            ),
+            "plc_outputs": sum(1 for ch in self.plc_io if ch.direction == "output"),
+            "plc_outputs_mapped": sum(
+                1 for ch in self.plc_io if ch.direction == "output" and ch.mapped
+            ),
+            "pneumatic_links": len(self.pneumatic_links),
+            "lint_error": len(self.lint_findings_by_severity("error")),
+            "lint_warning": len(self.lint_findings_by_severity("warning")),
+            "lint_info": len(self.lint_findings_by_severity("info")),
         }
 
     def to_dict(self) -> dict[str, object]:
@@ -204,6 +341,10 @@ class ProjectDossier:
             "wires": [w.to_dict() for w in self.wires],
             "nets": [n.to_dict() for n in self.nets],
             "findings": [f.to_dict() for f in self.findings],
+            "equations": [e.to_dict() for e in self.equations],
+            "plc_io": [ch.to_dict() for ch in self.plc_io],
+            "pneumatic_links": [pl.to_dict() for pl in self.pneumatic_links],
+            "lint_findings": [f.to_dict() for f in self.lint_findings],
         }
 
 
@@ -213,5 +354,8 @@ __all__ = [
     "CadSheet",
     "CadWire",
     "LintFinding",
+    "PlcIoChannel",
+    "PneumaticLink",
     "ProjectDossier",
+    "RungEquation",
 ]

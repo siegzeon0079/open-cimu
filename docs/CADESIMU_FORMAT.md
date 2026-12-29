@@ -206,17 +206,47 @@ connections) and reported as `CIM001` lint findings.
 
 - Wires record a file-declared net id in `[23]` (`net1`); the `[24]` `net2` value is
   used as a fallback.
+- **`rec_id` (`tokens[0]`) is NOT unique** — copy-paste duplicates occur in 10/22
+  corpus samples. All graph edges, pins, and cross-references are keyed by the
+  sequential record index (`idx`, 1-based record ordinal).
+- **Junction-on-segment guarantee:** every `4001` junction point lying on a wire
+  segment (endpoint OR interior, including orthogonal `x1 == x2` / `y1 == y2`
+  T-joints) is unioned with that wire so all T-connections resolve
+  deterministically.
+- **Pin-to-pin abutment:** component pins that coincide exactly with no
+  connecting wire between them (57 shared points in the corpus) are connected —
+  CADe_SIMU permits symbols placed so pins touch directly.
 - **Un-simulated gate-to-coil wires can carry `net_id = 0`** — the authoritative
   netlist is rebuilt geometrically with union-find over wire endpoints, junction
-  dots (which merge every wire passing through their point), and the exact
-  component pin offsets of Section 4. Declared ids serve as a cross-check
-  (`CIM003` merge / `CIM004` split / `CIM005` zero-id recovery findings).
+  dots, coincident pins, and the exact component pin offsets of Section 4.
+  Declared ids serve as a cross-check (`CIM003` merge / `CIM004` split /
+  `CIM005` zero-id recovery findings).
 - Nets are named after the rail pin they contain (`+24V`, `0V`, `L`, `N`, `+`,
   `-`); other nets are `N<declared_id>`.
 - Pneumatic cylinders participate in the netlist only via their solenoid tag
   subfields (Section 5), never via wire geometry.
 
+## 8b. Rung Logic Semantics (C1.3)
+
+- Contacts (`10050` NO / `10051` NC) are directed `L -> R`; FBD gates
+  (`10000` AND / `10010` OR) are `(IN1, IN2) -> OUT`; TON timers (`10066`) are
+  `IN -> Q`; field inputs (`8000`/`8004`/`8008`/`8012`) are directed `13 -> 14`
+  (pin 13 is always the +24V side, 117/117 corpus cases).
+- Coils (`10060` `=`, `10061` `S`, `10062` `R`) are solved by backtracking
+  strictly Right-to-Left from the coil left-pin net to the `+24V` (or dual-DC
+  `+`) rail nets, with memoization and a cycle stack guard.
+- Series contacts combine with `AND`, parallel branch drivers on one net with
+  `OR`, NC contacts with `NOT`; equations are ordered top-to-bottom,
+  left-to-right by coil `(y, x)`.
+- PLC I/O cross-reference: input terminals trace to field inputs and
+  Ladder/FBD contact usage; output terminals trace to field outputs
+  (`9003`/`9008`/`1002`) and `=`/`S`/`R` coil drivers. Pneumatic links are
+  device-centric: one link per distinct solenoid / limit-switch component
+  matched (case-insensitively) against cylinder tag subfields.
+
 ## 9. Lint Finding Codes
+
+Parse/netlist findings (`findings`):
 
 | Code | Severity | Meaning |
 | :--- | :--- | :--- |
@@ -226,4 +256,17 @@ connections) and reported as `CIM001` lint findings.
 | `CIM004` | warning | Declared net id split across disconnected geometric nets |
 | `CIM005` | info | `net_id = 0` wire recovered via geometry |
 | `CIM006` | info/warning | Missing `$$$` trailer or invalid sheet size |
-| `CIM008` | info | Duplicate record id |
+| `CIM008` | info | Duplicate record id (keyed by sequential idx) |
+
+Rule-based lint findings (`lint_findings`, one function per rule in
+`lint.py` — `LINT_RULES`):
+
+| Rule | Severity | Meaning |
+| :--- | :--- | :--- |
+| `wired_input_unused_in_logic` | warning | Wired PLC input never referenced by a Ladder/FBD contact |
+| `wired_output_undriven_in_logic` | warning | Wired PLC output not driven by any coil or gate |
+| `logic_input_unwired_on_plc` | warning | Contact references an existing-but-unwired PLC input terminal |
+| `logic_output_unwired_on_plc` | warning | Coil drives an existing-but-unwired PLC output terminal |
+| `duplicate_normal_coil` | warning | Two or more normal `=` coils share a tag |
+| `case_mismatch_tags` | warning | The same tag appears with different letter cases |
+| `solenoid_shared_across_cylinders` | info | One solenoid valve drives two or more cylinders |

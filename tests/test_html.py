@@ -1,57 +1,25 @@
-"""HTML dossier tests: CSP, tabs, EN/ES, payload, CSV formula neutralization."""
+"""HTML dossier tests: CSP, tabs, EN/ES, payload, thin-renderer contract."""
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 import re
 
-from helpers import build_stream, component, latching_project, wire
+from helpers import build_stream, component, latching_project, plc_pneumatic_project, wire
 
+from open_cimu.analysis import analyze_dossier
 from open_cimu.parser_cad import parse_stream
-from open_cimu.render_html import (
-    CSP_META,
-    csv_safe_cell,
-    export_csv,
-    export_json,
-    render_dossier_html,
-)
+from open_cimu.render_html import CSP_META, ES_MESSAGES, render_dossier_html
 
 TAB_IDS = ["schematics", "components", "netlist", "plcio", "lint", "export"]
 
 
-def test_csv_safe_cell_neutralizes_formulas() -> None:
-    assert csv_safe_cell("=CMD('calc')") == "'=CMD('calc')"
-    assert csv_safe_cell("+1") == "'+1"
-    assert csv_safe_cell("-2") == "'-2"
-    assert csv_safe_cell("@SUM(A1:A2)") == "'@SUM(A1:A2)"
-    assert csv_safe_cell("\tTAB") == "'\tTAB"
-    assert csv_safe_cell("\rCR") == "'\rCR"
-    assert csv_safe_cell("plain label") == "plain label"
-    assert csv_safe_cell("") == ""
-    assert csv_safe_cell(None) == ""
-    assert csv_safe_cell(42) == "42"
-
-
-def test_export_csv_neutralizes_every_cell() -> None:
-    dossier = parse_stream(
-        "evil.cad", build_stream([component(1, "10050", label="=HYPERLINK('x')")])
-    )
-    text = export_csv(dossier)
-    rows = list(csv.reader(io.StringIO(text)))
-    assert rows[0][0] == "rec_id"
-    assert rows[1][2] == "'=HYPERLINK('x')"
-
-
-def test_export_json_round_trips() -> None:
-    dossier = parse_stream("latch.cad", latching_project())
-    data = json.loads(export_json(dossier))
-    assert data["summary"]["components"] == 5
+def _analyzed(stream: str, name: str = "fixture.cad"):
+    return analyze_dossier(parse_stream(name, stream))
 
 
 def test_dossier_has_csp_and_tabs() -> None:
-    dossier = parse_stream("latch.cad", latching_project())
+    dossier = _analyzed(latching_project())
     html = render_dossier_html([dossier], "latch.cad")
     assert CSP_META in html
     for tab in TAB_IDS:
@@ -60,49 +28,97 @@ def test_dossier_has_csp_and_tabs() -> None:
 
 
 def test_dossier_payload_is_parseable_json() -> None:
-    dossier = parse_stream("latch.cad", latching_project())
+    dossier = _analyzed(latching_project())
     html = render_dossier_html([dossier], "latch.cad")
     match = re.search(
         r'<script type="application/json" id="cimu-data">(.*?)</script>', html, re.DOTALL
     )
     assert match
     payload = json.loads(match.group(1))
-    assert payload["version"] == "0.1.0"
+    assert payload["version"] == "0.2.0"
     sheet = payload["sheets"][0]
     assert sheet["summary"]["components"] == 5
     assert len(sheet["nets"]) >= 3
+    # analysis results ride in the payload (rendered by the thin JS layer)
+    assert sheet["equations"][0]["st"] == "Q1 := S1 AND K1;"
+    assert "plc_io" in sheet and "pneumatic_links" in sheet
+    assert "lint_findings" in sheet and "findings" in sheet
     # raw "<" never appears inside the JSON data block (script breakout defense)
     assert "<" not in match.group(1)
 
 
+def test_dossier_payload_carries_plc_io_and_lint() -> None:
+    dossier = _analyzed(plc_pneumatic_project())
+    html = render_dossier_html([dossier], "pp.cad")
+    match = re.search(
+        r'<script type="application/json" id="cimu-data">(.*?)</script>', html, re.DOTALL
+    )
+    payload = json.loads(match.group(1))
+    sheet = payload["sheets"][0]
+    assert len(sheet["plc_io"]) == 5
+    assert len(sheet["pneumatic_links"]) == 4
+    lint_codes = {f["code"] for f in sheet["lint_findings"]}
+    assert "wired_input_unused_in_logic" in lint_codes
+    assert "wired_output_undriven_in_logic" in lint_codes
+
+
 def test_dossier_inline_svg_and_theme_tokens() -> None:
-    dossier = parse_stream("latch.cad", latching_project())
+    dossier = _analyzed(latching_project())
     html = render_dossier_html([dossier], "latch.cad")
     assert "<svg" in html  # inline schematic
-    assert "[data-theme=\"dark\"]" in html or "[data-theme='dark']" in html
+    assert '[data-theme="dark"]' in html
     assert "--svg-wire" in html
 
 
 def test_dossier_en_es_toggle_strings() -> None:
-    dossier = parse_stream("latch.cad", latching_project())
+    dossier = _analyzed(latching_project())
     html = render_dossier_html([dossier], "latch.cad")
     assert 'id="lang-en"' in html and 'id="lang-es"' in html
     assert "Toggle Theme" in html
     assert "Cambiar tema" in html
 
 
+def test_dossier_es_lint_message_templates() -> None:
+    assert set(ES_MESSAGES) >= {
+        "wired_input_unused_in_logic",
+        "wired_output_undriven_in_logic",
+        "logic_input_unwired_on_plc",
+        "logic_output_unwired_on_plc",
+        "duplicate_normal_coil",
+        "case_mismatch_tags",
+        "solenoid_shared_across_cylinders",
+        "CIM001", "CIM008",
+    }
+    dossier = _analyzed(plc_pneumatic_project())
+    html = render_dossier_html([dossier], "pp.cad")
+    assert "ES_MESSAGES" in html  # templates embedded for the EN/ES toggle
+
+
 def test_dossier_escapes_html_in_titles() -> None:
     records = [component(1, "10050", label="K1")]
     stream = build_stream(records, title="RIG <A> & B")
-    dossier = parse_stream("esc.cad", stream)
+    dossier = _analyzed(stream)
     html = render_dossier_html([dossier], "esc.cad")
     assert "RIG &lt;A&gt; &amp; B" in html
     assert "RIG <A>" not in html
 
 
 def test_dossier_multiple_sheets() -> None:
-    d1 = parse_stream("one.cad", build_stream([component(1, "10050", label="K1")]))
-    d2 = parse_stream("two.cad", build_stream([wire(2, x=0, y=0, x2=9, y2=9, net=1)]))
+    d1 = _analyzed(build_stream([component(1, "10050", label="K1")]), "one.cad")
+    d2 = _analyzed(build_stream([wire(2, x=0, y=0, x2=9, y2=9, net=1)]), "two.cad")
     html = render_dossier_html([d1, d2], "bundle.zip")
     assert html.count("<svg") == 2
     assert "one.cad" in html and "two.cad" in html
+
+
+def test_renderer_has_no_analysis_logic() -> None:
+    """Thin-presentation contract: render_html must not import solver/xref/lint."""
+    import open_cimu.render_html as rh
+
+    banned = ("logic_solver", "plc_xref", "lint", "analysis")
+    with open(rh.__file__, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    for banned_module in banned:
+        assert not any(
+            banned_module in line and "import" in line for line in lines
+        ), banned_module

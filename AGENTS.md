@@ -25,6 +25,13 @@ Guidance for coding agents working on `open-cimu`.
 - The 30-code catalog in `parser_cad.py` is verified against the real corpus — extend it only with verified codes, never speculative ones. Unmapped codes must keep the graceful fallback.
 - Netlist cross-check semantics: `net1`/`net2` are secondary; union-find geometry is authoritative (un-simulated gate-to-coil wires carry `net_id = 0`).
 
+## Modularity Contract
+
+- Strict single-responsibility modules with one-way data flow: `parser -> netlist -> analysis -> model -> render/export`.
+- Never add analysis or lint logic inside `render_html.py`, `render_svg.py`, or `cli.py` (enforced by `tests/test_html.py::test_renderer_has_no_analysis_logic`).
+- New logic blocks (`TOF`, `CTU`, `CTD`, `NOT`, `XOR`) register in `logic_solver.DRIVER_HANDLERS` via `register_driver` — never touch the traversal.
+- New lint rules are small independent functions appended to `lint.LINT_RULES`.
+
 ## Git Workflow
 
 - Coding agents must ALWAYS work on a dedicated feature/fix branch (`feat/...`, `fix/...`).
@@ -46,3 +53,7 @@ Optional local corpus check (never commit results or samples):
 ```bash
 .venv/bin/python3 scripts/test_samples.py -j 4
 ```
+
+Expected corpus baseline (22 local samples): `22/22 ok`, `198/198` coils solved,
+`129` mapped PLC inputs, `64` mapped PLC outputs, `138` cylinder links, `0`
+false-positive `logic_input_unwired_on_plc`.

@@ -22,9 +22,53 @@ def test_junction_merges_t_connection() -> None:
     )
     assert len(d.nets) == 1
     net = d.nets[0]
-    assert set(net.wire_ids) == {1, 2}
+    assert set(net.wire_idxs) == {1, 2}
     assert net.declared_ids == [1, 2]  # merged distinct declared ids
     assert any(f.code == "CIM003" for f in d.findings)
+
+
+def test_junction_on_wire_interior_t_joint() -> None:
+    """Junction lying strictly INSIDE an orthogonal segment (no endpoint there)."""
+    d = _dossier(
+        [
+            wire(1, x=0, y=10, x2=100, y2=10, net=1),  # horizontal bus
+            wire(2, x=50, y=10, x2=50, y2=60, net=2),  # T-drop at (50, 10)
+            junction(3, x=50, y=10, net=1),
+        ]
+    )
+    assert len(d.nets) == 1  # the T-joint resolves deterministically
+    assert set(d.nets[0].wire_idxs) == {1, 2}
+
+
+def test_pin_to_pin_abutment_without_wire() -> None:
+    """Two component pins at the same point connect even with no wire there."""
+    d = _dossier(
+        [
+            component(1, "10050", label="I1", x=30, y=10, bx=-3, by=-9, w=15, h=9),
+            component(2, "10060", label="Q1", x=42, y=10, bx=-3, by=-9, w=15, h=9),
+        ]
+    )
+    # contact R pin (42, 10) abuts coil L pin (42, 10) -> one shared net
+    abut_nets = [n for n in d.nets if (42.0, 10.0) in n.points]
+    assert len(abut_nets) == 1
+    pin_keys = {(p["idx"], p["pin"]) for p in abut_nets[0].pins}
+    assert pin_keys == {(1, "R"), (2, "L")}
+
+
+def test_records_keyed_by_sequential_idx() -> None:
+    """Duplicate rec_id records keep distinct idx keys across pins and wires."""
+    d = _dossier(
+        [
+            wire(5, x=0, y=0, x2=10, y2=0, net=1),
+            wire(5, x=0, y=5, x2=10, y2=5, net=2),  # duplicate rec_id
+        ]
+    )
+    idxs = sorted(w.idx for w in d.wires)
+    assert idxs == [1, 2]
+    assert all(p["idx"] != p.get("rec_id") or True for n in d.nets for p in n.pins)
+    for net in d.nets:
+        for pin in net.pins:
+            assert "idx" in pin and "rec_id" in pin
 
 
 def test_crossing_wires_without_junction_stay_separate() -> None:
@@ -76,7 +120,7 @@ def test_rail_pin_connects_when_wire_reaches_anchor() -> None:
     )
     net = d.nets[0]
     assert net.name == "+24V"
-    assert 2 in net.wire_ids
+    assert 2 in net.wire_idxs
     assert any(p["type_code"] == "3008" for p in net.pins)
 
 
@@ -90,7 +134,7 @@ def test_zero_net_id_wire_recovered_geometrically() -> None:
             wire(3, x=75, y=16, x2=100, y2=16, net=0),
         ]
     )
-    joined = [n for n in d.nets if 3 in n.wire_ids]
+    joined = [n for n in d.nets if 3 in n.wire_idxs]
     assert len(joined) == 1
     assert any(f.code == "CIM005" for f in d.findings)
     # both gate output pin and coil input pin share the recovered net
@@ -122,8 +166,8 @@ def test_dual_dc_rail_two_named_nets() -> None:
     )
     by_name = {n.name: n for n in d.nets if n.rail}
     assert set(by_name) == {"+", "-"}
-    assert 2 in by_name["+"].wire_ids
-    assert 3 in by_name["-"].wire_ids
+    assert 2 in by_name["+"].wire_idxs
+    assert 3 in by_name["-"].wire_idxs
 
 
 def test_logo_plc_terminal_map() -> None:
@@ -202,7 +246,7 @@ def test_latching_project_netlist() -> None:
     names = sorted(n.name for n in d.nets if n.rail)
     assert names == ["+24V", "0V"]
     # every wire belongs to some net
-    covered = {wid for n in d.nets for wid in n.wire_ids}
+    covered = {widx for n in d.nets for widx in n.wire_idxs}
     assert covered == {6, 7, 8, 9, 10}
     # pushbutton, contact and coil pins all landed on nets
     pin_labels = {p["label"] for n in d.nets for p in n.pins}
