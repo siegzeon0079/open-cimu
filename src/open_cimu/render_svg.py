@@ -24,6 +24,12 @@ from open_cimu.svg_iec import svg_text as _text
 SCALE = 4.0  # drawing units -> px
 MARGIN = 16.0
 HEADER_H = 44.0
+# ISO 1219-1 pneumatic cylinder: rod length as a fraction of the barrel width
+CYL_ROD_FRACTION = 0.45
+
+# Default placeholder labels that never render on power rails (they collide
+# with adjacent component labels on real sheets)
+_RAIL_PLACEHOLDER_LABELS = ("", "-X")
 
 _STANDALONE_STYLE = """
   :root { --svg-bg:#FFFFFF; --svg-box:#FFFFFF; --svg-box-hdr:#E2E8F0;
@@ -76,6 +82,12 @@ class _SheetCtx:
             x0, y0, x1, y1 = comp.box()
             max_x = max(max_x, comp.x, x0, x1)
             max_y = max(max_y, comp.y, y0, y1)
+            if comp.type_code in ("10500", "10501"):
+                # ISO 1219-1 cylinder: the piston rod tip exits the right
+                # end-cap and must never be clipped by the sheet frame.
+                left = comp.x + (comp.bx if comp.bx < 0 else 0.0)
+                rod_tip = left + (abs(comp.w) or 15.0) * (1.0 + CYL_ROD_FRACTION)
+                max_x = max(max_x, rod_tip)
         for w in dossier.wires:
             max_x = max(max_x, w.x, w.x2)
             max_y = max(max_y, w.y, w.y2)
@@ -245,7 +257,7 @@ def _render_component(ctx: _SheetCtx, comp, plc_pins: dict[int, list] | None = N
             _text(ctx, pin2[0] + 4, py + 4, _RAIL_TEXT[code][-1], cls=_RAIL_CLASS[code], size=11.5, anchor="start")
         else:
             _text(ctx, px - 4, py + 4, _RAIL_TEXT[code], cls=_RAIL_CLASS[code], size=11.5, anchor="end")
-        if comp.label:
+        if comp.label.strip() not in _RAIL_PLACEHOLDER_LABELS:
             _text(ctx, px + (pin2[0] - px if two_pin else 24.0), py - 6, comp.label, cls="var-lbl", size=11.5)
         return
 
@@ -307,13 +319,15 @@ def _render_component(ctx: _SheetCtx, comp, plc_pins: dict[int, list] | None = N
         _text(ctx, (bx0 + bx1) / 2.0, by1 - 5, comp.label, cls="var-lbl", size=10.5)
         if comp.tail_extra:
             _text(ctx, (bx0 + bx1) / 2.0, by1 + 11, comp.tail_extra, cls="pin-lbl", size=9.5, weight=500)
-        # Named terminal ticks for every wired PLC pin (exact terminal maps)
-        for wx, wy, pname in (plc_pins or {}).get(comp.rec_id, []):
+        # Named terminal ticks + labels for every wired PLC pin (exact
+        # terminal maps); labels sit along the top/bottom inner edges so
+        # connected terminals stay readable inside the block.
+        for wx, wy, pname in (plc_pins or {}).get(comp.idx, []):
             tx, ty = ctx.px(wx, wy)
             ctx.add(f'<rect x="{tx - 3:.1f}" y="{ty - 3:.1f}" width="6" height="6" rx="0" class="plc-pin"/>')
-            above = ty - 6.0 < by0 or (by0 <= ty <= by1 and ty < (by0 + by1) / 2.0)
+            top = ty < (by0 + by1) / 2.0
             _text(
-                ctx, tx, ty - 5.0 if above else ty + 12.0, pname,
+                ctx, tx, ty + 12.0 if top else ty - 6.0, pname,
                 cls="pin-lbl", size=9.5, weight=500,
             )
         return
@@ -328,17 +342,19 @@ def _render_component(ctx: _SheetCtx, comp, plc_pins: dict[int, list] | None = N
             f'width="{body_w:.1f}" height="{body_h:.1f}" rx="0" class="sym" fill="none"/>'
         )
         body_x1 = body_x0 + body_w
+        body_y1 = body_y0 + body_h
         body_ymid = body_y0 + body_h / 2.0
-        # Piston + rod (rod extends from the body; (x2, y2) is stale drag residue)
-        rod_len = body_w * 0.45
+        # ISO 1219-1 cylinder: piston head (vertical bar inside the barrel)
+        # with the rod shaft exiting through the right end-cap
+        piston_x = body_x0 + body_w * 0.55
         ctx.add(
-            f'<line x1="{body_x1:.1f}" y1="{body_ymid:.1f}" x2="{body_x1 + rod_len:.1f}" '
-            f'y2="{body_ymid:.1f}" class="sym"/>'
+            f'<line x1="{piston_x:.1f}" y1="{body_y0 + 2:.1f}" x2="{piston_x:.1f}" '
+            f'y2="{body_y1 - 2:.1f}" class="sym"/>'
         )
-        rod_x = body_x1 + rod_len * 0.55
+        rod_len = body_w * CYL_ROD_FRACTION
         ctx.add(
-            f'<rect x="{rod_x:.1f}" y="{body_ymid - 4:.1f}" width="{rod_len * 0.45:.1f}" '
-            f'height="8" rx="0" class="sym" fill="none"/>'
+            f'<line x1="{piston_x:.1f}" y1="{body_ymid:.1f}" x2="{body_x1 + rod_len:.1f}" '
+            f'y2="{body_ymid:.1f}" class="sym"/>'
         )
         params = comp.params or {}
         ext = params.get("extend_solenoid", "")
