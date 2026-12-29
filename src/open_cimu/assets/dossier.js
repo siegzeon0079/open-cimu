@@ -58,6 +58,9 @@
     ["plc_inputs_mapped", "PLC Inputs", "Entradas PLC"],
     ["plc_outputs_mapped", "PLC Outputs", "Salidas PLC"],
     ["pneumatic_links", "Cyl. Links", "Enlaces Cil."],
+    ["bom_groups", "BOM Groups", "Grupos BOM"],
+    ["xref", "Xref", "Ref."],
+    ["seq_steps", "Seq Steps", "Pasos Sec."],
     ["total_error", "Errors", "Errores", "kpi-error", "!"],
     ["total_warning", "Warnings", "Avisos", "kpi-warning", "\u25b2"],
     ["total_info", "Info", "Info", "kpi-info", "\u25c6"]
@@ -86,19 +89,33 @@
     kpis.appendChild(totalPill);
   }
   function updateKpis() {
-    var summary = sheet().summary || {};
-    var totals = {
+    var sh = sheet();
+    var summary = sh.summary || {};
+    var seqSteps = (sh.pneumatic_sequence && sh.pneumatic_sequence.steps)
+      ? sh.pneumatic_sequence.steps.length
+      : 0;
+    var derived = {
+      bom_groups: summary.bom_groups !== undefined
+        ? summary.bom_groups
+        : (sh.bom_groups || []).length,
+      xref: summary.xref !== undefined
+        ? summary.xref
+        : (sh.xref || []).length,
+      seq_steps: seqSteps,
       total_error: (summary.findings_error || 0) + (summary.lint_error || 0),
       total_warning: (summary.findings_warning || 0) + (summary.lint_warning || 0),
       total_info: (summary.findings_info || 0) + (summary.lint_info || 0)
     };
     kpis.querySelectorAll("[data-kpi]").forEach(function (node) {
       var key = node.dataset.kpi;
-      var value = Object.prototype.hasOwnProperty.call(totals, key)
-        ? totals[key]
+      var value = Object.prototype.hasOwnProperty.call(derived, key)
+        ? derived[key]
         : (summary[key] !== undefined ? summary[key] : 0);
       node.textContent = value;
       var pill = node.parentElement;
+      if (pill && key === "seq_steps") {
+        pill.style.display = Number(value) > 0 ? "" : "none";
+      }
       if (pill && pill.dataset.sevClass) {
         pill.classList.toggle(pill.dataset.sevClass, Number(value) > 0);
       }

@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-29
+
+### Fixed
+- **ISA-101 Visual Parity:** Raised `h1` to `20px`, `.card-title`/`.sheet-name` to `16px`, and `footer` to `12px`; moved `#kpis` into `<header>` (`padding: 8px 18px; min-height: 67px;`) so KPIs stay pinned across all tabs; removed double `.tab-panel` padding; added muted idle `.tab-btn` contrast; enabled wide-monitor fill on `.lad-svg` (`width: 100%`) and `.wide-svg` (`min-width: 100%`); added `BOM Groups`, `Xref`, and conditional `Seq Steps` KPI pills.
+
+## [0.9.1] - 2026-12-29
+
+### Fixed
+- **GitHub Pages Shell & Theme Sync:** Aligned outer shell CSS tokens, `49px` Row 1 header, Row 2 dashed note + `#2563EB` standalone link, `postMessage` theme/lang sync (`?embed=1`), `html.embedded` chrome hiding, and single deduplicated ISA-101 severity KPI pills.
+
 ## [0.9.0] - 2026-12-29
 
 ### Added

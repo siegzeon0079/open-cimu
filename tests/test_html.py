@@ -158,3 +158,11 @@ def test_dossier_design_standard_sync_hooks() -> None:
     assert "Lint Warnings" not in html
     assert "Lint Info" not in html
     assert "innerHTML" not in html
+    assert "h1 { font-size:20px;" in html
+    assert "footer { font-size:12px;" in html
+    assert ".tab-panel { display:none; padding:0; }" in html
+    assert ".logic-svg.lad-svg { width:100%; height:auto; }" in html
+    assert "BOM Groups" in html
+    assert "Xref" in html
+    header_match = re.search(r"<header>(.*?)</header>", html, re.DOTALL)
+    assert header_match and 'id="kpis"' in header_match.group(1)
