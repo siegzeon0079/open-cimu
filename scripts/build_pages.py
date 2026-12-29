@@ -327,11 +327,9 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
 .util-note {{ flex:1; min-width:240px; font-size:12px; color:var(--ink-secondary);
   border:1px dashed var(--border); border-radius:4px; background:var(--bg-elevated);
   padding:4px 12px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
-.open-link {{ display:inline-flex; align-items:center; height:28px; padding:0 12px;
-  font-size:12px; font-weight:600; border-radius:4px; border:1px solid #2563EB;
-  background-color:#2563EB; color:#FFFFFF; text-decoration:none; white-space:nowrap; flex-shrink:0; }}
-.open-link:hover {{ background-color:#1D4ED8; border-color:#1D4ED8; }}
-.open-link:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
+.shell-select-export:not(:disabled) {{ background-color:#2563EB; border-color:#2563EB; color:#FFFFFF; }}
+.shell-select-export:not(:disabled):hover {{ background-color:#1D4ED8; border-color:#1D4ED8; }}
+.shell-select-export option {{ background-color:var(--bg-elevated); color:var(--ink-primary); }}
 .viewer {{ flex:1; width:100%; border:0; background:var(--bg-canvas); display:block; margin:0; border-radius:0; }}
 </style>
 </head>
@@ -339,9 +337,8 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
 <header class="shell-header">
   <div class="hdr-left">
     <span class="brand">open-cimu</span>
-    <span class="ver-badge">v{version}</span>
+    <span class="privacy-pill" data-en="Local-only \u00b7 Zero upload" data-es="Solo local \u00b7 Sin subidas">Local-only · Zero upload</span>
     <a class="hdr-link" href="https://github.com/siegzeon0079/open-cimu" target="_blank" rel="noopener noreferrer">GitHub</a>
-    <span class="privacy-pill" data-en="Offline demo — zero files leave your browser" data-es="Demo offline — ningun archivo sale del navegador">Offline demo — zero files leave your browser</span>
   </div>
   <div class="hdr-right">
     <div class="seg" role="group" aria-label="Language">
@@ -358,7 +355,19 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
     </select>
   </div>
   <span class="util-note" data-en="Pre-rendered synthetic CADe_SIMU dossiers. Run the CLI locally to inspect your own files." data-es="Dossiers sinteticos de CADe_SIMU pre-generados. Ejecute la CLI localmente para inspeccionar sus propios archivos.">Pre-rendered synthetic CADe_SIMU dossiers. Run the CLI locally to inspect your own files.</span>
-  <a id="open-standalone" class="open-link" href="{html_mod.escape(first_src)}" target="_blank" rel="noopener noreferrer" data-en="Open standalone" data-es="Abrir aparte">Open standalone</a>
+  <select id="export-select" class="shell-select shell-select-export" aria-label="Export artifacts">
+    <option value="" selected disabled data-en="Export\u2026" data-es="Exportar\u2026">Export…</option>
+    <option value="dossier.html">dossier.html</option>
+    <option value="project.json">project.json</option>
+    <option value="bom.csv">bom.csv</option>
+    <option value="bom_grouped.csv">bom_grouped.csv</option>
+    <option value="plc_io.csv">plc_io.csv</option>
+    <option value="xref.csv">xref.csv</option>
+    <option value="sequence.csv">sequence.csv</option>
+    <option value="logic.st">logic.st</option>
+    <option value="plcopen.xml">plcopen.xml</option>
+    <option value="standalone" data-en="Open standalone" data-es="Abrir aparte">Open standalone</option>
+  </select>
 </div>
 <iframe id="viewer" class="viewer" src="{html_mod.escape(first_embed_src)}" title="open-cimu synthetic demo dossier"></iframe>
 <script type="application/json" id="demo-meta">{meta_json}</script>
@@ -366,8 +375,9 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
 (function () {{
   "use strict";
   var select = document.getElementById("demo-select");
+  var exportSelect = document.getElementById("export-select");
   var viewer = document.getElementById("viewer");
-  var openLink = document.getElementById("open-standalone");
+  var currentSrc = "{html_mod.escape(first_src)}";
   var root = document.documentElement;
   var lang = "en";
 
@@ -394,8 +404,21 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
 
   select.addEventListener("change", function () {{
     if (!select.value) return;
+    currentSrc = select.value;
     viewer.src = select.value + "?embed=1";
-    openLink.href = select.value;
+  }});
+
+  exportSelect.addEventListener("change", function () {{
+    var fmt = exportSelect.value;
+    exportSelect.value = "";
+    if (!fmt) return;
+    if (fmt === "standalone") {{
+      window.open(currentSrc, "_blank", "noopener,noreferrer");
+      return;
+    }}
+    if (viewer.contentWindow) {{
+      viewer.contentWindow.postMessage({{type: "open-cimu-export", format: fmt}}, "*");
+    }}
   }});
 
   function setTheme(theme) {{

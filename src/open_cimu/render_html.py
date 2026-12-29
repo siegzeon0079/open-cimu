@@ -94,9 +94,13 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
         svg_parts.append(
             f'<div class="sheet-card" data-sheet-index="{i}"{hidden}>'
             f'<div class="sheet-head"><span class="sheet-name">{html_mod.escape(d.source)}</span>'
+            f'<div class="hdr-right">'
             f'<span class="pill">Sheet {i + 1}/{len(dossiers)}</span>'
             f'<span class="pill">{html_mod.escape(str(int(d.sheet.width)))} x '
-            f'{html_mod.escape(str(int(d.sheet.height)))}</span></div>'
+            f'{html_mod.escape(str(int(d.sheet.height)))}</span>'
+            f'<button type="button" class="save-png-btn" data-save-sheet="{i}" '
+            f'data-en="Save PNG" data-es="Guardar PNG">Save PNG</button>'
+            f'</div></div>'
             f'<div class="sheet-body">{render_sheet_svg(d, embed=True)}</div></div>'
         )
     svg_blocks = "\n".join(svg_parts)
@@ -138,7 +142,10 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
 </head>
 <body>
 <header>
-  <h1>{html_mod.escape(title)}</h1>
+  <div class="hdr-title">
+    <h1>{html_mod.escape(title)}</h1>
+    <div class="dossier-sub" id="dossier-sub"></div>
+  </div>
   <div class="kpis hdr-kpis" id="kpis"></div>
   <div class="hdr-right">
     <select id="sheet-select" class="sheet-select" aria-label="Sheet selector"></select>

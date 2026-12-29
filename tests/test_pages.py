@@ -34,6 +34,8 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
     assert "?embed=1" in index
     assert "open-cimu-theme" in index
     assert "open-cimu-lang" in index
+    assert "open-cimu-export" in index
+    assert 'id="export-select"' in index
     assert "postMessage" in index
 
     for name in ("demo_latch_logo.html", "demo_two_cylinder_ab.html"):
