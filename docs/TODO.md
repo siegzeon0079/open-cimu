@@ -7,7 +7,7 @@
       with a per-sheet selector, cross-sheet net prefixing, and multi-sheet exports.
 - [x] C1.3 — Modular Ladder/FBD rung Boolean/ST solver, PLC I/O + pneumatic
       cross-reference, and rule-based lint engine (7 rules).
-- [ ] C1.4 — Pneumatic sequence-of-motion (A+/A-) summary tables from the
+- [x] C1.4 — Pneumatic sequence-of-motion (A+/A-) summary tables from the
       solved equations and cylinder links.
 
 ## v0.2.x (C2 — Analysis)

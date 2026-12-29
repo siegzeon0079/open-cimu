@@ -141,13 +141,50 @@ def export_st(dossiers: ProjectDossier | list[ProjectDossier]) -> str:
     return "\n".join(lines) + "\n"
 
 
+SEQUENCE_CSV_HEADER = [
+    "step_index",
+    "notation",
+    "actions",
+    "active_outputs",
+    "active_relays",
+    "limit_states",
+]
+
+
+def export_sequence_csv(dossiers: ProjectDossier | list[ProjectDossier]) -> str:
+    """Export the pneumatic sequence-of-motion table as formula-safe CSV."""
+    items = dossiers if isinstance(dossiers, list) else [dossiers]
+    multi = len(items) > 1
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    header = (["sheet"] + SEQUENCE_CSV_HEADER) if multi else SEQUENCE_CSV_HEADER
+    writer.writerow(header)
+    for dossier in items:
+        for step in dossier.pneumatic_sequence.steps:
+            limits = "; ".join(f"{k}={'1' if v else '0'}" for k, v in sorted(step.limit_states.items()))
+            row = [
+                csv_safe_cell(step.step_index),
+                csv_safe_cell(step.notation),
+                csv_safe_cell(", ".join(step.actions)),
+                csv_safe_cell(", ".join(step.active_outputs)),
+                csv_safe_cell(", ".join(step.active_relays)),
+                csv_safe_cell(limits),
+            ]
+            if multi:
+                row.insert(0, csv_safe_cell(dossier.source))
+            writer.writerow(row)
+    return buf.getvalue()
+
+
 __all__ = [
     "BOM_CSV_HEADER",
     "PLC_IO_CSV_HEADER",
+    "SEQUENCE_CSV_HEADER",
     "csv_safe_cell",
     "export_bundle_json",
     "export_csv",
     "export_json",
     "export_plc_io_csv",
+    "export_sequence_csv",
     "export_st",
 ]

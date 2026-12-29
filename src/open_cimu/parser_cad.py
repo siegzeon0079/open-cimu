@@ -162,11 +162,20 @@ def _split_tail(token: str) -> tuple[int, str]:
     return _to_int(token), ""
 
 
-def _cylinder_params(type_parts: list[str], tail: str) -> dict[str, str]:
+_VALVE_MODE_MAP = {
+    "0": "monostable_3_2",
+    "1": "monostable_5_2",
+    "6": "bistable_5_2",
+}
+
+
+def _cylinder_params(type_parts: list[str], tail: str, valve_code: str = "") -> dict[str, str]:
     """Pneumatic subfields: [1]=tag, [3]=extend speed %, [4]=retract speed %,
     [5]=retracted limit, [7]=extended limit, [11]=extend solenoid; the record
-    tail carries the retract solenoid (ev2/... for bistable 5/2 valves, or the
-    literal spring-return tag like ``-A-`` for monostable/single-acting)."""
+    tail carries the retract solenoid (ev2/... for bistable 5/2 valves, or
+    spring-return / stale residue for monostable/single-acting). ``valve_code``
+    is ``tokens[19]`` (``0``=monostable 3/2, ``1``=monostable 5/2,
+    ``6``=bistable 5/2)."""
 
     def part(i: int) -> str:
         return type_parts[i].strip() if len(type_parts) > i else ""
@@ -179,6 +188,8 @@ def _cylinder_params(type_parts: list[str], tail: str) -> dict[str, str]:
         "extended_limit": part(7),
         "extend_solenoid": part(11),
         "retract_solenoid": tail,
+        "valve_code": valve_code,
+        "valve_type": _VALVE_MODE_MAP.get(valve_code, "unknown"),
     }
 
 
@@ -223,7 +234,8 @@ def parse_record(tokens: list[str], idx: int = 0) -> CadComponent | CadWire:
         w, h = _to_float(tokens[17]), _to_float(tokens[18])
         net1 = _to_int(tokens[24])
         net2, tail = _split_tail(tokens[25])
-        params = _cylinder_params(type_parts, tail)
+        valve_code = tokens[19].strip() if n > 19 else ""
+        params = _cylinder_params(type_parts, tail, valve_code=valve_code)
     else:
         flags = tokens[2:10]
         x, y = _to_float(tokens[10]), _to_float(tokens[11])

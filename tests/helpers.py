@@ -68,12 +68,14 @@ def cylinder(
     net1: int = 0,
     net2: int = 0,
     tail: str = "",
+    valve_code: str | None = None,
 ) -> str:
     """Pneumatic 26-token record: 9 flags in [2..10], [11..14]=x,y,x2,y2, [15..18]=bx,by,w,h."""
     if flags is None:
         flags = ["0"] * 9
     type_tok = f"{code}#{label}{extra}"
-    mid = ["0", "0", "0", "1", "0"]  # tokens [19..23]
+    vcode = valve_code if valve_code is not None else ("6" if code == "10501" and tail and tail != "-A-" else "0")
+    mid = [vcode, "0", "0", "1", "0"]  # tokens [19..23]
     toks = [
         str(rec_id),
         type_tok,

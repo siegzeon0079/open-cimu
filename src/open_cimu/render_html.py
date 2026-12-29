@@ -400,6 +400,32 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
         rows2, ["device", "cylinders (role)"]));
       wrap.appendChild(card2);
     }}
+    var seq = sheet().pneumatic_sequence;
+    if (seq && seq.cylinders && seq.cylinders.length) {{
+      var card3 = el("div", {{ className: "card" }});
+      var head3 = el("div", {{ className: "card-head" }});
+      head3.appendChild(el("h3", null, lang === "es" ? "Secuencia neumatica de movimiento" : "Pneumatic Sequence of Motion"));
+      head3.appendChild(el("span", {{ className: "badge " + (seq.notation ? "info" : "warning") }},
+        seq.notation || (lang === "es" ? "Sin movimiento" : "No motion")));
+      card3.appendChild(head3);
+      if (seq.steps && seq.steps.length) {{
+        var metaText = (seq.trigger_input ? ("Trigger: " + seq.trigger_input + "  ") : "")
+          + (seq.cyclic ? (lang === "es" ? "[Ciclico]" : "[Cyclic]") : "");
+        if (metaText) card3.appendChild(el("div", {{ className: "seq-meta", style: "margin:0 0 8px 0;font-size:12px;opacity:.85" }}, metaText));
+        var rows3 = seq.steps.map(function (st) {{
+          var lims = Object.keys(st.limit_states || {{}}).sort().map(function (k) {{
+            return k + "=" + (st.limit_states[k] ? "1" : "0");
+          }}).join(" ");
+          return [String(st.step_index), st.notation || st.actions.join(", "),
+            (st.active_outputs || []).join(", ") || "-",
+            (st.active_relays || []).join(", ") || "-",
+            lims || "-"];
+        }});
+        card3.appendChild(table(["Step", "Actions", "Active Outputs", "Active Relays", "Limit States"],
+          rows3, ["Actions", "Active Outputs", "Active Relays"]));
+      }}
+      wrap.appendChild(card3);
+    }}
     return wrap;
   }}
 
@@ -484,6 +510,24 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
         }});
       }});
       download("plc_io.csv", lines.join("\\n"), "text/csv");
+    }});
+    btn("Download sequence.csv", "Descargar sequence.csv", function () {{
+      var lines = [];
+      if (multiSheet) lines.push(["sheet", "step_index", "notation", "actions", "active_outputs", "active_relays", "limit_states"].join(","));
+      else lines.push(["step_index", "notation", "actions", "active_outputs", "active_relays", "limit_states"].join(","));
+      payload.sheets.forEach(function (sh) {{
+        var seq = sh.pneumatic_sequence || {{}};
+        (seq.steps || []).forEach(function (st) {{
+          var lims = Object.keys(st.limit_states || {{}}).sort().map(function (k) {{
+            return k + "=" + (st.limit_states[k] ? "1" : "0");
+          }}).join("; ");
+          var row = [st.step_index, st.notation, (st.actions || []).join(", "),
+            (st.active_outputs || []).join(", "), (st.active_relays || []).join(", "), lims].map(csvSafe);
+          if (multiSheet) row.unshift(csvSafe(sh.source));
+          lines.push(row.join(","));
+        }});
+      }});
+      download("sequence.csv", lines.join("\\n"), "text/csv");
     }});
     btn("Download logic.st", "Descargar logic.st", function () {{
       var out = [];

@@ -14,6 +14,7 @@ from open_cimu.model import ProjectDossier
 from open_cimu.netlist import prefix_net_names
 from open_cimu.parser_cad import parse_stream
 from open_cimu.plc_xref import build_xrefs
+from open_cimu.pneumatic_seq import extract_pneumatic_sequence
 
 
 def analyze_dossier(dossier: ProjectDossier) -> ProjectDossier:
@@ -22,6 +23,7 @@ def analyze_dossier(dossier: ProjectDossier) -> ProjectDossier:
     dossier.plc_io, dossier.pneumatic_links = build_xrefs(
         dossier.components, dossier.nets, dossier.equations
     )
+    dossier.pneumatic_sequence = extract_pneumatic_sequence(dossier)
     dossier.lint_findings = run_lint(
         LintContext(
             components=dossier.components,

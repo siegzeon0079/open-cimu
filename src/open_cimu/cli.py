@@ -69,6 +69,8 @@ def _print_summary(dossier) -> None:
         f"{counts['plc_outputs_mapped']} out  "
         f"cylinder links: {counts['pneumatic_links']}"
     )
+    if dossier.pneumatic_sequence.notation:
+        print(f"pneumatic sequence: {dossier.pneumatic_sequence.notation}")
     print(
         f"findings: {counts['findings_error']} errors / "
         f"{counts['findings_warning']} warnings / {counts['findings_info']} info  "

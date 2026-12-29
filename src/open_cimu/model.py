@@ -270,6 +270,48 @@ class PneumaticLink:
 
 
 @dataclass
+class PneumaticStep:
+    """One motion step in a solved pneumatic sequence."""
+
+    step_index: int = 0
+    actions: list[str] = field(default_factory=list)
+    notation: str = ""
+    active_outputs: list[str] = field(default_factory=list)
+    active_relays: list[str] = field(default_factory=list)
+    limit_states: dict[str, bool] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "step_index": self.step_index,
+            "actions": list(self.actions),
+            "notation": self.notation,
+            "active_outputs": list(self.active_outputs),
+            "active_relays": list(self.active_relays),
+            "limit_states": dict(self.limit_states),
+        }
+
+
+@dataclass
+class PneumaticSequence:
+    """Extracted pneumatic sequence-of-motion summary for a project."""
+
+    notation: str = ""
+    trigger_input: str = ""
+    cyclic: bool = False
+    cylinders: list[dict[str, object]] = field(default_factory=list)
+    steps: list[PneumaticStep] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "notation": self.notation,
+            "trigger_input": self.trigger_input,
+            "cyclic": self.cyclic,
+            "cylinders": [dict(c) for c in self.cylinders],
+            "steps": [s.to_dict() for s in self.steps],
+        }
+
+
+@dataclass
 class ProjectDossier:
     """Full parsed + analyzed project: components, wires, nets, logic, I/O, lint."""
 
@@ -283,6 +325,7 @@ class ProjectDossier:
     equations: list[RungEquation] = field(default_factory=list)
     plc_io: list[PlcIoChannel] = field(default_factory=list)
     pneumatic_links: list[PneumaticLink] = field(default_factory=list)
+    pneumatic_sequence: PneumaticSequence = field(default_factory=PneumaticSequence)
     lint_findings: list[LintFinding] = field(default_factory=list)  # rule engine
 
     def findings_by_severity(self, severity: str) -> list[LintFinding]:
@@ -344,6 +387,7 @@ class ProjectDossier:
             "equations": [e.to_dict() for e in self.equations],
             "plc_io": [ch.to_dict() for ch in self.plc_io],
             "pneumatic_links": [pl.to_dict() for pl in self.pneumatic_links],
+            "pneumatic_sequence": self.pneumatic_sequence.to_dict(),
             "lint_findings": [f.to_dict() for f in self.lint_findings],
         }
 
@@ -356,6 +400,8 @@ __all__ = [
     "LintFinding",
     "PlcIoChannel",
     "PneumaticLink",
+    "PneumaticSequence",
+    "PneumaticStep",
     "ProjectDossier",
     "RungEquation",
 ]

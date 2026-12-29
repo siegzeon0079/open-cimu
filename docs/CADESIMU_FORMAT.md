@@ -155,7 +155,8 @@ Type-token subfields for `10501#-A##50#50#-a0##-a1#-a0##-a1#ev1` + `tail_extra=e
 | `[5]` | retracted limit switch tag (`-a0`) |
 | `[7]` | extended limit switch tag (`-a1`) |
 | `[11]` | extend solenoid (`ev1`) |
-| `tail_extra` | retract solenoid (`ev2`/`ev4`/`ev5`/`ev8` for bistable 5/2 valves, or the literal `-A-` spring-return tag for monostable `10500` and monostable `10501`) |
+| `tail_extra` | retract solenoid (`ev2`/`ev4`/`ev5`/`ev8` for bistable 5/2 valves, or spring-return / stale residue for monostable `10500` and monostable `10501`) |
+| `tokens[19]` | valve-mode code (`0` = `monostable_3_2`, `1` = `monostable_5_2`, `6` = `bistable_5_2`; monostable valves ignore `tail_extra` as an active retract solenoid) |
 
 ## 6. Verified Type-Code Catalog (30 codes)
 

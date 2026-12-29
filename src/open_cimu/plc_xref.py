@@ -141,7 +141,13 @@ class _XrefIndex:
             params = comp.params
             if _norm(params.get("extend_solenoid", "")) == tag:
                 out.append((comp, "extend"))
-            if _norm(params.get("retract_solenoid", "")) == tag:
+            valve_type = params.get("valve_type", "unknown")
+            retract_sol = params.get("retract_solenoid", "")
+            has_active_retract = (
+                valve_type == "bistable_5_2"
+                or (valve_type == "unknown" and bool(retract_sol) and retract_sol != "-A-")
+            )
+            if has_active_retract and _norm(retract_sol) == tag:
                 out.append((comp, "retract"))
             if _norm(params.get("retracted_limit", "")) == tag:
                 out.append((comp, "retracted_sensor"))

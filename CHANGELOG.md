@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-29
+
+### Added
+- **C1.4 — Pneumatic Sequence-of-Motion Extractor (`pneumatic_seq.py`):** Pure module consuming solved rung equations, PLC I/O mappings, and cylinder valve-mode metadata to extract deterministic `A+`/`A-` motion sequences (`PneumaticSequence`, `PneumaticStep`) via a safe recursive-descent Boolean evaluator (zero `eval()`) and bounded synchronous-scan simulation (`MAX_MICRO_SCANS = 16`, `MAX_MACRO_STEPS = 16`, cycle detection).
+- **Cylinder Valve-Mode Decoding (`parser_cad.py`, `plc_xref.py`):** Decodes `tokens[19]` (`0`=monostable 3/2, `1`=monostable 5/2, `6`=bistable 5/2) into `params["valve_code"]` and `params["valve_type"]`, preventing stale `tail_extra` text on monostable cylinders from linking as active retract solenoids.
+- **Dossier, Export & CLI Integration:** `export_sequence_csv()` (formula-neutralized), `Pneumatic Sequence of Motion` card in the `PLC I/O` tab + `Download sequence.csv` in `Export` (pure DOM, EN/ES localized), and `pneumatic sequence:` line in `open-cimu inspect`.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

@@ -92,6 +92,8 @@ def test_pneumatic_26_token_record_fields() -> None:
         "extended_limit": "-a1",
         "extend_solenoid": "ev1",
         "retract_solenoid": "ev2",
+        "valve_code": "6",
+        "valve_type": "bistable_5_2",
     }
 
 
