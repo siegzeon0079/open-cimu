@@ -4,7 +4,7 @@ Pure-Python offline inspector & ISA-101.01 visualizer for CADe_SIMU schematics a
 
 English | [Español](README.es.md)
 
-[![Version](https://img.shields.io/badge/version-v0.9.7-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.7)
+[![Version](https://img.shields.io/badge/version-v0.9.8-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.8)
 [![CI](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml/badge.svg)](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml)
 [![Pages](https://github.com/siegzeon0079/open-cimu/actions/workflows/pages.yml/badge.svg)](https://siegzeon0079.github.io/open-cimu/)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
@@ -26,19 +26,19 @@ Live demo (synthetic English-only dossiers): <https://siegzeon0079.github.io/ope
 - **PLC I/O & Pneumatic Cross-Reference:** LOGO! and S7-1200 terminals are traced to wired field devices and cross-referenced against contact usage and coil drivers; limit switches and solenoids link to their pneumatic cylinders by tag subfields (extend / retract / retracted / extended sensor roles).
 - **Pneumatic Sequence of Motion (C1.4):** Decodes cylinder valve modes (`0` = monostable 3/2, `1` = monostable 5/2, `6` = bistable 5/2) so stale tail fields never link as retract solenoids, and simulates solved PLC equations via a safe recursive-descent Boolean evaluator (zero `eval()`) to emit clean `A+`/`A-` motion tables (leading `-` normalized on IEC tags like `-A`), cycle detection, and formula-neutralized `sequence.csv` export.
 - **Rule-Based Lint Engine (12 rules):** Seven logic rules — unused wired inputs, undriven wired outputs, unwired logic references, duplicate normal coils, tag case mismatches, and solenoids shared across cylinders — plus five structural rules — floating pins, shorted coils (same-net or unconditional TRUE rungs), rails without loads, duplicate unique-tag labels, and PLC address collisions — each a small independent function registered in one tuple.
-- **Theme-Aware SVG Schematics:** Full-sheet schematics on real sheet dimensions with color-coded power rails and wires, crisp IEC 60617 glyphs for every mapped code, and clean labeled bounding-box fallbacks for unmapped codes — Dark/Light ISA-101 CSS tokens throughout.
+- **Theme-Aware SVG Schematics:** Full-sheet schematics on real sheet dimensions with color-coded power rails and wires, crisp IEC 60617 glyphs for every mapped code, and clean labeled bounding-box fallbacks for unmapped codes — Dark/Light ISA-101 CSS tokens throughout. The 44px title banner lives in its own `<g class="svg-hdr">` group: cropped from the inline dossier view (the card header already shows title, `Sheet N/M`, and size pills) and restored for standalone SVG/PNG exports, while raw `width`/`height` stay exact sheet geometry.
 - **Label Cross-Reference Table (C2.2):** Pure `label -> nets -> connected components` index (`label_xref.py`) grouping multi-instance relays/contacts case-insensitively with deterministic sorting, filterable pure-DOM card in `PLC I/O`, `xref labels` summary count, and formula-neutralized `xref.csv` export.
 - **BOM Grouping by Type Code (C2.3):** Pure `bom.py` aggregator grouping components by `type_code` with family, description, quantity, unlabeled count, and sorted unique tags (sorted by `(-count, type_code)`), rendered as a `BOM Summary by Type Code` card at the top of the BOM tab and exported via formula-neutralized `bom_grouped.csv`.
 - **IEC 61131-3 LAD/FBD SVG Lowering (C3.1):** Pure `logic_svg.py` lowers solved rung equations into XML-valid, theme-aware LAD and FBD SVGs (baked `44px` header strip, flush contact bars, curved `<path>` coil arcs, ISA-101 `TON`/gate boxes, `<circle>` inversion bubbles, no redundant 1-input gates), toggleable directly inside the `PLC I/O` equations card.
 - **PLCopen TC6 0201 XML Export (C3.2):** Pure `plcopen_xml.py` exports solved ladder/FBD rungs as well-formed PLCopen TC6 0201 XML with `BOOL`/`TON` `localVars` (`%IX`/`%QX` addresses for mapped PLC I/O), ST body round-trip comments, unsolved-rung documentation notes, CLI `--plcopen-out`, and a `Download plcopen.xml` button in the Export tab.
-- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Schematics`, `Components (BOM)`, `Netlist / Wires`, `PLC I/O` + Boolean/ST equations, Pneumatic Sequence of Motion, and Label Cross-Reference panels, `Lint`, `Export` incl. `bom_grouped.csv`, `xref.csv`, and `sequence.csv`), a localized per-sheet selector for multi-sheet ZIP projects (switching every tab and the header KPIs), cross-sheet net prefixing (`S1:+24V`, ...), Light/Dark theme toggle, `EN | ES` language toggle with localized lint messages, `Classic | Compact` layout toggle with a rail navigation and Overview KPI grid, restrictive CSP meta header, and CSV formula neutralization in every export (multi-sheet CSVs add a `sheet` column; ST listings get per-sheet headers).
+- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Schematics`, `Components (BOM)`, `Netlist / Wires`, `PLC I/O` + Boolean/ST equations, Pneumatic Sequence of Motion, and Label Cross-Reference panels, `Lint`, `Export` incl. `bom_grouped.csv`, `xref.csv`, and `sequence.csv`), edge-to-edge schematic cards with a `Fit | 100%` (`Ajustar | 100%`) zoom toggle and `Copy PNG` / `Save PNG` / `Download SVG` export buttons (2× HiDPI, header banner restored on export), a localized per-sheet selector for multi-sheet ZIP projects (switching every tab and the header KPIs), cross-sheet net prefixing (`S1:+24V`, ...), Light/Dark theme toggle, `EN | ES` language toggle with localized lint messages, `Classic | Compact` layout toggle with a rail navigation and Overview KPI grid, restrictive CSP meta header, and CSV formula neutralization in every export (multi-sheet CSVs add a `sheet` column; ST listings get per-sheet headers).
 - **Security & Safety:** Bounded resource limits (`limits.py`) against zip bombs and runaway record counts, JSON payload script-breakout defense, CSV formula neutralization (`csv_safe_cell()`), and 100% local read-only inspection.
 
 ---
 
 ## Supported Format Matrix
 
-| Format | Extension | Description | `v0.9.7` Status |
+| Format | Extension | Description | `v0.9.8` Status |
 | :--- | :--- | :--- | :--- |
 | **CADe_SIMU schematic** | `.cad` | Single-line cp1252 `CADe_SIMU*` stream | Full components, wires, nets, SVG, dossier |
 | **CADe_SIMU schematic** | *(none)* | Extensionless stream (magic-sniffed) | Full components, wires, nets, SVG, dossier |
@@ -50,7 +50,7 @@ Live demo (synthetic English-only dossiers): <https://siegzeon0079.github.io/ope
 
 ### Local CLI
 ```bash
-open-cimu --version                    # open-cimu 0.9.7
+open-cimu --version                    # open-cimu 0.9.8
 open-cimu inspect path/to/project.cad  # human summary (or extensionless file / .zip)
 open-cimu inspect path/to/project --json
 open-cimu report path/to/project.cad -o dossier.html --json-out project.json --csv-out bom.csv

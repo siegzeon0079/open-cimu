@@ -181,3 +181,30 @@ def test_dossier_design_standard_sync_hooks() -> None:
     assert "dossier-sub" in html
     header_match = re.search(r"<header>(.*?)</header>", html, re.DOTALL)
     assert header_match and 'id="kpis"' in header_match.group(1)
+
+
+def test_dossier_schematic_canvas_parity() -> None:
+    """v0.9.8: edge-to-edge schematic canvas, header crop, export toolbar."""
+    dossier = _analyzed(latching_project())
+    html = render_dossier_html([dossier], "latch.cad")
+    # inline SVG header crop + export restore hooks in the thin JS layer
+    assert "data-orig-viewbox" in html
+    assert "cloneRestoredSvg" in html
+    assert "copySvgAsPng" in html
+    assert "downloadSvg" in html
+    # schematic toolbar parity: zoom seg + copy/save/download (EN/ES)
+    assert "Copy PNG" in html and "Copiar PNG" in html
+    assert "Download SVG" in html and "Descargar SVG" in html
+    assert "Guardar PNG" in html
+    assert 'data-zoom-fit' in html and 'data-zoom-100' in html
+    assert 'data-copy-sheet="0"' in html and 'data-dl-sheet="0"' in html
+    # Fit mode fills the card width; 100% mode scrolls at natural scale
+    assert ".sheet-body svg.cimu-sheet-svg { width:100%; height:auto; display:block; }" in html
+    assert ".sheet-body.zoom-100 svg.cimu-sheet-svg { width:auto; max-width:none; height:auto; }" in html
+    # single outer border: the inline .sheet-frame stroke is suppressed
+    assert ".sheet-body svg.cimu-sheet-svg .sheet-frame { stroke:none; }" in html
+    assert ".sheet-body { padding:0; overflow-x:auto; background:var(--svg-bg); }" in html
+    # header banner group present in the emitted SVG (cropped inline, restored on export)
+    assert '<g class="svg-hdr">' in html
+    # zero innerHTML stays a hard contract
+    assert "innerHTML" not in html

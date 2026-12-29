@@ -42,44 +42,97 @@
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
   }
-  function saveSvgAsPng(svgEl, filename) {
-    if (!svgEl) return;
+  function cloneRestoredSvg(svgEl) {
+    // Clone an inline (header-cropped) schematic SVG and restore its original
+    // viewBox/height + <g class="svg-hdr"> banner so exports are complete.
     var clone = svgEl.cloneNode(true);
-    var cs = getComputedStyle(document.documentElement);
-    var vb = svgEl.viewBox && svgEl.viewBox.baseVal;
-    var w = (vb && vb.width > 0) ? vb.width : (svgEl.getBoundingClientRect().width || 800);
-    var h = (vb && vb.height > 0) ? vb.height : (svgEl.getBoundingClientRect().height || 400);
+    var vb = svgEl.getAttribute("data-orig-viewbox");
+    if (vb) clone.setAttribute("viewBox", vb);
+    var oh = svgEl.getAttribute("data-orig-height");
+    if (oh) clone.setAttribute("height", oh);
+    var hdr = clone.querySelector(".svg-hdr");
+    if (hdr) hdr.removeAttribute("style");
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    clone.setAttribute("width", String(w));
-    clone.setAttribute("height", String(h));
+    var cs = getComputedStyle(document.documentElement);
     var xml = new XMLSerializer().serializeToString(clone);
     xml = xml.replace(/var\((--[a-zA-Z0-9-]+)(?:,\s*([^)]+))?\)/g, function (_, v, fb) {
       var val = cs.getPropertyValue(v).trim();
       return val || (fb ? fb.trim() : "#000000");
     });
+    return xml;
+  }
+  function restoredSize(svgEl) {
+    var vb = svgEl.getAttribute("data-orig-viewbox") || svgEl.getAttribute("viewBox") || "";
+    var parts = vb.split(/[\s,]+/).map(Number);
+    if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+      return { w: parts[2], h: parts[3] };
+    }
+    var rect = svgEl.getBoundingClientRect();
+    return { w: rect.width || 800, h: rect.height || 400 };
+  }
+  function svgToCanvas(svgEl, done) {
+    var xml = cloneRestoredSvg(svgEl);
+    var size = restoredSize(svgEl);
     var blob = new Blob([xml], {type: "image/svg+xml;charset=utf-8"});
     var url = URL.createObjectURL(blob);
     var img = new Image();
     img.onload = function () {
-      var scale = 2;
+      var scale = 2;  // HiDPI
       var canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(w * scale));
-      canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.width = Math.max(1, Math.round(size.w * scale));
+      canvas.height = Math.max(1, Math.round(size.h * scale));
       var ctx = canvas.getContext("2d");
+      var cs = getComputedStyle(document.documentElement);
       ctx.fillStyle = cs.getPropertyValue("--svg-bg").trim() || "#FFFFFF";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.scale(scale, scale);
-      ctx.drawImage(img, 0, 0, w, h);
+      ctx.drawImage(img, 0, 0, size.w, size.h);
       URL.revokeObjectURL(url);
+      done(canvas);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); done(null); };
+    img.src = url;
+  }
+  function saveSvgAsPng(svgEl, filename) {
+    if (!svgEl) return;
+    svgToCanvas(svgEl, function (canvas) {
+      if (!canvas) return;
       var a = document.createElement("a");
       a.href = canvas.toDataURL("image/png");
       a.download = filename;
       document.body.appendChild(a);
       a.click();
       setTimeout(function () { a.remove(); }, 0);
-    };
-    img.onerror = function () { URL.revokeObjectURL(url); };
-    img.src = url;
+    });
+  }
+  function copySvgAsPng(svgEl, btn) {
+    if (!svgEl) return;
+    function flash(ok) {
+      if (!btn) return;
+      btn.textContent = ok
+        ? (lang === "es" ? "Copiado" : "Copied")
+        : (lang === "es" ? "Fallo al copiar" : "Copy failed");
+      setTimeout(function () {
+        btn.textContent = lang === "es" ? btn.dataset.es : btn.dataset.en;
+      }, 1200);
+    }
+    svgToCanvas(svgEl, function (canvas) {
+      if (!canvas || !navigator.clipboard || typeof ClipboardItem === "undefined") {
+        flash(false);
+        return;
+      }
+      canvas.toBlob(function (blob) {
+        if (!blob) { flash(false); return; }
+        navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]).then(
+          function () { flash(true); },
+          function () { flash(false); }
+        );
+      }, "image/png");
+    });
+  }
+  function downloadSvg(svgEl, filename) {
+    if (!svgEl) return;
+    download(filename, cloneRestoredSvg(svgEl), "image/svg+xml;charset=utf-8");
   }
   function localize(code, message, detail) {
     var tpl = ES_MESSAGES[code];
@@ -655,12 +708,60 @@
   sheetSelect.addEventListener("change", function () {
     switchSheet(Number(sheetSelect.value));
   });
+  // Inline schematic canvas parity: crop the duplicate 44px SVG header band
+  // (the .sheet-head strip already shows title + Sheet N/M + size pills) and
+  // remember the original geometry on data-* attributes for export restore.
+  function cropInlineSchematic(svgEl) {
+    if (!svgEl || !svgEl.classList.contains("cimu-sheet-svg")) return;
+    var vb = svgEl.getAttribute("viewBox") || "";
+    var parts = vb.split(/[\s,]+/).map(Number);
+    if (parts.length !== 4 || parts[2] <= 0 || parts[3] <= 44) return;
+    var h = parseFloat(svgEl.getAttribute("height")) || parts[3];
+    svgEl.setAttribute("data-orig-viewbox", vb);
+    svgEl.setAttribute("data-orig-height", String(h));
+    var hdr = svgEl.querySelector(".svg-hdr");
+    if (hdr) hdr.style.display = "none";
+    svgEl.setAttribute("viewBox", "0 44 " + parts[2] + " " + (parts[3] - 44));
+    svgEl.setAttribute("height", String(h - 44));
+  }
+  document.querySelectorAll(".sheet-body svg.cimu-sheet-svg").forEach(cropInlineSchematic);
+
+  // Fit | 100% zoom toggle per schematic card
+  function setSheetZoom(card, mode) {
+    var body = card ? card.querySelector(".sheet-body") : null;
+    if (body) body.classList.toggle("zoom-100", mode === "100");
+    var fitBtn = card ? card.querySelector("[data-zoom-fit]") : null;
+    var fullBtn = card ? card.querySelector("[data-zoom-100]") : null;
+    if (fitBtn) fitBtn.classList.toggle("active", mode !== "100");
+    if (fullBtn) fullBtn.classList.toggle("active", mode === "100");
+  }
+  document.querySelectorAll("[data-zoom-fit]").forEach(function (btn) {
+    btn.addEventListener("click", function () { setSheetZoom(btn.closest(".sheet-card"), "fit"); });
+  });
+  document.querySelectorAll("[data-zoom-100]").forEach(function (btn) {
+    btn.addEventListener("click", function () { setSheetZoom(btn.closest(".sheet-card"), "100"); });
+  });
+
+  document.querySelectorAll("[data-copy-sheet]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var card = btn.closest(".sheet-card");
+      copySvgAsPng(card ? card.querySelector("svg") : null, btn);
+    });
+  });
   document.querySelectorAll("[data-save-sheet]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var idx = Number(btn.dataset.saveSheet);
       var card = btn.closest(".sheet-card");
       var svgEl = card ? card.querySelector("svg") : null;
       saveSvgAsPng(svgEl, "sheet" + (idx + 1) + "_schematic.png");
+    });
+  });
+  document.querySelectorAll("[data-dl-sheet]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var idx = Number(btn.dataset.dlSheet);
+      var card = btn.closest(".sheet-card");
+      var svgEl = card ? card.querySelector("svg") : null;
+      downloadSvg(svgEl, "sheet" + (idx + 1) + "_schematic.svg");
     });
   });
 
