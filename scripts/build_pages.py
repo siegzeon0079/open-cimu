@@ -264,6 +264,7 @@ def _render_shell(demos_meta: list[dict[str, str]]) -> str:
         for d in demos_meta
     )
     first_src = f"demos/{demos_meta[0]['file']}"
+    first_embed_src = f"{first_src}?embed=1"
     version = html_mod.escape(__version__)
     meta_json = json.dumps(demos_meta, ensure_ascii=False).replace("<", "\\u003c")
 
@@ -278,12 +279,12 @@ def _render_shell(demos_meta: list[dict[str, str]]) -> str:
 :root, [data-theme="light"] {{
   --bg-canvas:#ECEEF2; --bg-surface:#F7F8FA; --bg-elevated:#FFFFFF;
   --ink-primary:#1E242B; --ink-secondary:#525D6B; --border:#CFD5DE;
-  --accent-active:#2563EB;
+  --accent-info:#0369A1; --accent-active:#2563EB;
 }}
 [data-theme="dark"] {{
   --bg-canvas:#1C2026; --bg-surface:#252B33; --bg-elevated:#2D3540;
   --ink-primary:#E2E6EC; --ink-secondary:#98A2B3; --border:#38414D;
-  --accent-active:#2563EB;
+  --accent-info:#38BDF8; --accent-active:#2563EB;
 }}
 * {{ box-sizing:border-box; }}
 html, body {{ margin:0; padding:0; height:100%; background:var(--bg-canvas);
@@ -291,9 +292,9 @@ html, body {{ margin:0; padding:0; height:100%; background:var(--bg-canvas);
   font-size:14px; line-height:1.4; }}
 body {{ display:flex; flex-direction:column; }}
 .shell-header {{ display:flex; align-items:center; justify-content:space-between; gap:12px;
-  min-height:49px; padding:6px 14px; background:var(--bg-surface);
-  border-bottom:1px solid var(--border); flex-wrap:wrap; }}
-.hdr-left, .hdr-right {{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }}
+  height:49px; padding:0 14px; background:var(--bg-surface);
+  border-bottom:1px solid var(--border); flex-wrap:nowrap; overflow-x:auto; }}
+.hdr-left, .hdr-right {{ display:flex; align-items:center; gap:8px; flex-wrap:nowrap; flex-shrink:0; }}
 .brand {{ font-size:16px; font-weight:700; letter-spacing:-0.01em; }}
 .ver-badge {{ font-size:11px; font-weight:700; padding:2px 7px; border-radius:4px;
   background:#2563EB; color:#FFFFFF; }}
@@ -301,18 +302,20 @@ body {{ display:flex; flex-direction:column; }}
   text-decoration:none; padding:4px 8px; border-radius:4px; border:1px solid transparent; }}
 .hdr-link:hover {{ color:var(--ink-primary); border-color:var(--border); }}
 .privacy-pill {{ font-size:12px; font-weight:600; padding:3px 10px; border-radius:4px;
-  background:#E0F2FE; color:#0369A1; border:1px solid #7DD3FC; white-space:nowrap; }}
+  box-shadow:none; background:#E0F2FE; color:#0369A1; border:1px solid #7DD3FC; white-space:nowrap; }}
 [data-theme="dark"] .privacy-pill {{ background:#172554; color:#93C5FD; border-color:#1D4ED8; }}
 button {{ font-family:inherit; font-size:12px; font-weight:600; padding:4px 9px;
   border-radius:4px; border:1px solid var(--border); background:var(--bg-elevated);
-  color:var(--ink-primary); cursor:pointer; }}
+  color:var(--ink-primary); cursor:pointer; white-space:nowrap; }}
 button:hover {{ border-color:#2563EB; }}
+button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
 .seg {{ display:inline-flex; border:1px solid var(--border); border-radius:4px; overflow:hidden; }}
 .seg button {{ border:0; border-radius:0; }}
 .seg button.active {{ background:#2563EB; color:#FFFFFF; }}
 .utility-bar {{ display:flex; align-items:center; gap:12px; min-height:44px;
   padding:6px 14px; background:var(--bg-surface); border-bottom:1px solid var(--border);
   flex-wrap:wrap; }}
+.demo-group {{ display:flex; align-items:center; gap:8px; flex-shrink:0; }}
 .shell-label {{ font-size:11px; font-weight:700; text-transform:uppercase;
   letter-spacing:0.04em; color:var(--ink-secondary); white-space:nowrap; }}
 .shell-select {{ height:28px; padding:0 26px 0 10px; font-family:inherit; font-size:12px;
@@ -320,11 +323,16 @@ button:hover {{ border-color:#2563EB; }}
   background-color:var(--bg-elevated); color:var(--ink-primary); cursor:pointer; }}
 .shell-select:hover {{ border-color:#2563EB; }}
 .shell-select:focus-visible {{ outline:2px solid #2563EB; }}
-.util-note {{ flex:1; min-width:200px; font-size:12px; color:var(--ink-secondary); }}
-.open-link {{ font-size:12px; font-weight:600; color:#2563EB; text-decoration:none;
-  white-space:nowrap; }}
-[data-theme="dark"] .open-link {{ color:#93C5FD; }}
-.viewer {{ flex:1; width:100%; border:0; background:var(--bg-canvas); display:block; }}
+.shell-select:disabled {{ opacity:0.45; cursor:default; }}
+.util-note {{ flex:1; min-width:240px; font-size:12px; color:var(--ink-secondary);
+  border:1px dashed var(--border); border-radius:4px; background:var(--bg-elevated);
+  padding:4px 12px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+.open-link {{ display:inline-flex; align-items:center; height:28px; padding:0 12px;
+  font-size:12px; font-weight:600; border-radius:4px; border:1px solid #2563EB;
+  background-color:#2563EB; color:#FFFFFF; text-decoration:none; white-space:nowrap; flex-shrink:0; }}
+.open-link:hover {{ background-color:#1D4ED8; border-color:#1D4ED8; }}
+.open-link:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
+.viewer {{ flex:1; width:100%; border:0; background:var(--bg-canvas); display:block; margin:0; border-radius:0; }}
 </style>
 </head>
 <body>
@@ -336,21 +344,23 @@ button:hover {{ border-color:#2563EB; }}
     <span class="privacy-pill" data-en="Offline demo — zero files leave your browser" data-es="Demo offline — ningun archivo sale del navegador">Offline demo — zero files leave your browser</span>
   </div>
   <div class="hdr-right">
-    <div class="seg">
+    <div class="seg" role="group" aria-label="Language">
       <button id="lang-en" class="active">EN</button><button id="lang-es">ES</button>
     </div>
     <button id="theme-toggle" data-en="Toggle Theme" data-es="Cambiar tema">Toggle Theme</button>
   </div>
 </header>
 <div class="utility-bar">
-  <label class="shell-label" for="demo-select" data-en="Demos" data-es="Demos">Demos</label>
-  <select id="demo-select" class="shell-select" aria-label="Synthetic demo selector">
-    {options}
-  </select>
+  <div class="demo-group">
+    <label class="shell-label" for="demo-select" data-en="DEMOS" data-es="DEMOS">DEMOS</label>
+    <select id="demo-select" class="shell-select" aria-label="Synthetic demo selector">
+      {options}
+    </select>
+  </div>
   <span class="util-note" data-en="Pre-rendered synthetic CADe_SIMU dossiers. Run the CLI locally to inspect your own files." data-es="Dossiers sinteticos de CADe_SIMU pre-generados. Ejecute la CLI localmente para inspeccionar sus propios archivos.">Pre-rendered synthetic CADe_SIMU dossiers. Run the CLI locally to inspect your own files.</span>
   <a id="open-standalone" class="open-link" href="{html_mod.escape(first_src)}" target="_blank" rel="noopener noreferrer" data-en="Open standalone" data-es="Abrir aparte">Open standalone</a>
 </div>
-<iframe id="viewer" class="viewer" src="{html_mod.escape(first_src)}" title="open-cimu synthetic demo dossier"></iframe>
+<iframe id="viewer" class="viewer" src="{html_mod.escape(first_embed_src)}" title="open-cimu synthetic demo dossier"></iframe>
 <script type="application/json" id="demo-meta">{meta_json}</script>
 <script>
 (function () {{
@@ -361,32 +371,60 @@ button:hover {{ border-color:#2563EB; }}
   var root = document.documentElement;
   var lang = "en";
 
+  function currentTheme() {{
+    return root.dataset.theme === "dark" ? "dark" : "light";
+  }}
+
+  function syncThemeToIframe(theme) {{
+    if (viewer.contentWindow) {{
+      viewer.contentWindow.postMessage({{type: "open-cimu-theme", theme: theme}}, "*");
+    }}
+  }}
+
+  function syncLangToIframe(newLang) {{
+    if (viewer.contentWindow) {{
+      viewer.contentWindow.postMessage({{type: "open-cimu-lang", lang: newLang}}, "*");
+    }}
+  }}
+
+  viewer.addEventListener("load", function () {{
+    syncThemeToIframe(currentTheme());
+    syncLangToIframe(lang);
+  }});
+
   select.addEventListener("change", function () {{
     if (!select.value) return;
-    viewer.src = select.value;
+    viewer.src = select.value + "?embed=1";
     openLink.href = select.value;
   }});
 
   function setTheme(theme) {{
-    root.dataset.theme = theme;
-    try {{ localStorage.setItem("cimu-shell-theme", theme); }} catch (e) {{ /* ignore */ }}
+    var normalized = theme === "dark" ? "dark" : "light";
+    root.dataset.theme = normalized;
+    try {{ localStorage.setItem("cimu-shell-theme", normalized); }} catch (e) {{ /* ignore */ }}
+    syncThemeToIframe(normalized);
   }}
   var savedTheme = null;
   try {{ savedTheme = localStorage.getItem("cimu-shell-theme"); }} catch (e) {{ /* ignore */ }}
-  if (savedTheme) setTheme(savedTheme);
+  setTheme(savedTheme === "dark" ? "dark" : "light");
   document.getElementById("theme-toggle").addEventListener("click", function () {{
-    setTheme(root.dataset.theme === "dark" ? "light" : "dark");
+    setTheme(currentTheme() === "dark" ? "light" : "dark");
   }});
 
   function setLang(newLang) {{
-    lang = newLang;
+    lang = newLang === "es" ? "es" : "en";
     document.querySelectorAll("[data-en]").forEach(function (node) {{
       node.textContent = lang === "es" ? node.dataset.es : node.dataset.en;
     }});
     document.documentElement.lang = lang;
     document.getElementById("lang-en").classList.toggle("active", lang === "en");
     document.getElementById("lang-es").classList.toggle("active", lang === "es");
+    try {{ localStorage.setItem("cimu-shell-lang", lang); }} catch (e) {{ /* ignore */ }}
+    syncLangToIframe(lang);
   }}
+  var savedLang = null;
+  try {{ savedLang = localStorage.getItem("cimu-shell-lang"); }} catch (e) {{ /* ignore */ }}
+  setLang(savedLang === "es" ? "es" : "en");
   document.getElementById("lang-en").addEventListener("click", function () {{ setLang("en"); }});
   document.getElementById("lang-es").addEventListener("click", function () {{ setLang("es"); }});
 }})();

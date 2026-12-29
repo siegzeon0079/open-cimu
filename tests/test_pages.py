@@ -30,6 +30,11 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
     assert "Samples/" not in index
     assert "/home/" not in index
     assert "innerHTML" not in index
+    assert 'data-theme="light"' in index
+    assert "?embed=1" in index
+    assert "open-cimu-theme" in index
+    assert "open-cimu-lang" in index
+    assert "postMessage" in index
 
     for name in ("demo_latch_logo.html", "demo_two_cylinder_ab.html"):
         demo_path = out_dir / "demos" / name
@@ -39,3 +44,7 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
         assert __version__ in text
         assert "Samples/" not in text
         assert "/home/" not in text
+        assert "innerHTML" not in text
+        assert "html.embedded" in text
+        assert "Lint Warnings" not in text
+        assert "Lint Info" not in text

@@ -7,6 +7,15 @@
   var lang = "en";
   var activeTab = "schematics";
   var logicMode = "lad";
+  var isEmbedded = false;
+  try {
+    isEmbedded = window.self !== window.top;
+  } catch (e) {
+    isEmbedded = true;
+  }
+  if (isEmbedded || (location.search && location.search.includes("embed=1"))) {
+    document.documentElement.classList.add("embedded");
+  }
 
   function sheet() { return payload.sheets[activeIdx]; }
   function el(tag, cls, text) {
@@ -49,34 +58,50 @@
     ["plc_inputs_mapped", "PLC Inputs", "Entradas PLC"],
     ["plc_outputs_mapped", "PLC Outputs", "Salidas PLC"],
     ["pneumatic_links", "Cyl. Links", "Enlaces Cil."],
-    ["findings_error", "Errors", "Errores"], ["findings_warning", "Warnings", "Avisos"],
-    ["lint_warning", "Lint Warnings", "Avisos Lint"], ["lint_info", "Lint Info", "Info Lint"]
+    ["total_error", "Errors", "Errores", "kpi-error", "!"],
+    ["total_warning", "Warnings", "Avisos", "kpi-warning", "\u25b2"],
+    ["total_info", "Info", "Info", "kpi-info", "\u25c6"]
   ];
   var kpis = document.getElementById("kpis");
   kpiMap.forEach(function (k) {
     var pill = el("span", "kpi");
+    if (k[3]) {
+      pill.dataset.sevClass = k[3];
+      pill.appendChild(el("span", "kpi-icon", k[4]));
+    }
     var lbl = el("span", "kpi-lbl", k[1]);
     lbl.dataset.en = k[1]; lbl.dataset.es = k[2];
-    lbl.style.cssText = "color:var(--ink-secondary);font-weight:500";
     pill.appendChild(lbl);
-    pill.appendChild(el("span", "kpi-val", 0));
-    pill.querySelector(".kpi-val").dataset.kpi = k[0];
+    var val = el("span", "kpi-val", 0);
+    val.dataset.kpi = k[0];
+    pill.appendChild(val);
     kpis.appendChild(pill);
   });
   if (multiSheet) {
     var totalPill = el("span", "kpi");
     var lbl = el("span", "kpi-lbl", "Sheets");
     lbl.dataset.en = "Sheets"; lbl.dataset.es = "Hojas";
-    lbl.style.cssText = "color:var(--ink-secondary);font-weight:500";
     totalPill.appendChild(lbl);
-    totalPill.appendChild(el("span", "", payload.sheets.length));
+    totalPill.appendChild(el("span", "kpi-val", payload.sheets.length));
     kpis.appendChild(totalPill);
   }
   function updateKpis() {
     var summary = sheet().summary || {};
+    var totals = {
+      total_error: (summary.findings_error || 0) + (summary.lint_error || 0),
+      total_warning: (summary.findings_warning || 0) + (summary.lint_warning || 0),
+      total_info: (summary.findings_info || 0) + (summary.lint_info || 0)
+    };
     kpis.querySelectorAll("[data-kpi]").forEach(function (node) {
       var key = node.dataset.kpi;
-      node.textContent = summary[key] !== undefined ? summary[key] : 0;
+      var value = Object.prototype.hasOwnProperty.call(totals, key)
+        ? totals[key]
+        : (summary[key] !== undefined ? summary[key] : 0);
+      node.textContent = value;
+      var pill = node.parentElement;
+      if (pill && pill.dataset.sevClass) {
+        pill.classList.toggle(pill.dataset.sevClass, Number(value) > 0);
+      }
     });
   }
 
@@ -511,12 +536,13 @@
   // Theme toggle
   var root = document.documentElement;
   function setTheme(theme) {
-    root.dataset.theme = theme;
-    try { localStorage.setItem("cimu-theme", theme); } catch (e) { /* private mode */ }
+    var normalized = theme === "dark" ? "dark" : "light";
+    root.dataset.theme = normalized;
+    try { localStorage.setItem("cimu-theme", normalized); } catch (e) { /* private mode */ }
   }
   var saved = null;
   try { saved = localStorage.getItem("cimu-theme"); } catch (e) { /* private mode */ }
-  if (saved) setTheme(saved);
+  setTheme(saved === "dark" ? "dark" : "light");
   document.getElementById("theme-toggle").addEventListener("click", function () {
     setTheme(root.dataset.theme === "dark" ? "light" : "dark");
   });
@@ -531,7 +557,7 @@
     });
   }
   function setLang(newLang) {
-    lang = newLang;
+    lang = newLang === "es" ? "es" : "en";
     document.querySelectorAll("[data-en]").forEach(function (node) {
       if (node.dataset.en) node.textContent = lang === "es" ? node.dataset.es : node.dataset.en;
     });
@@ -547,9 +573,20 @@
   }
   var savedLang = null;
   try { savedLang = localStorage.getItem("cimu-lang"); } catch (e) { /* private mode */ }
-  if (savedLang) setLang(savedLang);
+  setLang(savedLang === "es" ? "es" : "en");
   document.getElementById("lang-en").addEventListener("click", function () { setLang("en"); });
   document.getElementById("lang-es").addEventListener("click", function () { setLang("es"); });
+
+  // Sync theme/language from outer GitHub Pages shell
+  window.addEventListener("message", function (ev) {
+    var msg = ev && ev.data;
+    if (!msg || typeof msg !== "object") return;
+    if (msg.type === "open-cimu-theme" && (msg.theme === "light" || msg.theme === "dark")) {
+      setTheme(msg.theme);
+    } else if (msg.type === "open-cimu-lang" && (msg.lang === "en" || msg.lang === "es")) {
+      setLang(msg.lang);
+    }
+  });
 
   // init: selector hidden for single-sheet projects
   sheetSelect.hidden = !multiSheet;
