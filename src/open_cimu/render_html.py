@@ -24,6 +24,7 @@ from importlib.resources import files
 from open_cimu import __version__
 from open_cimu.logic_svg import render_logic_svgs
 from open_cimu.model import ProjectDossier
+from open_cimu.plcopen_xml import export_plcopen_xml
 from open_cimu.render_svg import render_sheet_svg
 
 CSP_META = (
@@ -119,6 +120,10 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
     )
     css = _load_css().rstrip("\n")
     js = _load_js().rstrip("\n").replace("__ES_MESSAGES__", json.dumps(_ES_MESSAGES))
+    plcopen_payload = json.dumps(
+        {"xml": export_plcopen_xml(dossiers, project_name=source_name, product_version=__version__)},
+        ensure_ascii=False,
+    ).replace("<", "\\u003c")
 
     return f"""<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -154,6 +159,7 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
 </main>
 <footer data-en="open-cimu - clean-room CADe_SIMU inspector (MIT). Not affiliated with the CADe_SIMU author. Read-only offline inspection only." data-es="open-cimu - inspector clean-room de CADe_SIMU (MIT). Sin afiliacion con el autor de CADe_SIMU. Solo inspeccion offline de lectura.">open-cimu - clean-room CADe_SIMU inspector (MIT). Not affiliated with the CADe_SIMU author. Read-only offline inspection only.</footer>
 <script type="application/json" id="cimu-data">{_payload(dossiers, source_name)}</script>
+<script type="application/json" id="cimu-plcopen">{plcopen_payload}</script>
 <script>
 {js}
 </script>

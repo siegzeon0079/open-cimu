@@ -445,6 +445,11 @@
       });
       download("logic.st", out.join("\n") + "\n", "text/plain");
     });
+    btn("Download plcopen.xml", "Descargar plcopen.xml", function () {
+      var node = document.getElementById("cimu-plcopen");
+      var xmlText = node ? (JSON.parse(node.textContent).xml || "") : "";
+      download("plcopen.xml", xmlText, "application/xml");
+    });
     var note = el("p", "", "CSV cells are formula-neutralized (=, +, -, @ prefixes).");
     note.dataset.en = "CSV cells are formula-neutralized (=, +, -, @ prefixes).";
     note.dataset.es = "Las celdas CSV se neutralizan contra inyeccion de formulas (=, +, -, @).";

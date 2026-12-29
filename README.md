@@ -4,7 +4,7 @@ Pure-Python offline inspector & ISA-101.01 visualizer for CADe_SIMU schematics a
 
 English | [Español](README.es.md)
 
-[![Version](https://img.shields.io/badge/version-v0.8.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.8.0)
+[![Version](https://img.shields.io/badge/version-v0.9.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.0)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-16A34A)](#overview--key-features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0F172A)](LICENSE)
@@ -26,6 +26,7 @@ English | [Español](README.es.md)
 - **Label Cross-Reference Table (C2.2):** Pure `label -> nets -> connected components` index (`label_xref.py`) grouping multi-instance relays/contacts case-insensitively with deterministic sorting, filterable pure-DOM card in `PLC I/O`, `xref labels` summary count, and formula-neutralized `xref.csv` export.
 - **BOM Grouping by Type Code (C2.3):** Pure `bom.py` aggregator grouping components by `type_code` with family, description, quantity, unlabeled count, and sorted unique tags (sorted by `(-count, type_code)`), rendered as a `BOM Summary by Type Code` card at the top of the BOM tab and exported via formula-neutralized `bom_grouped.csv`.
 - **IEC 61131-3 LAD/FBD SVG Lowering (C3.1):** Pure `logic_svg.py` lowers solved rung equations into XML-valid, theme-aware LAD and FBD SVGs (baked `44px` header strip, flush contact bars, curved `<path>` coil arcs, ISA-101 `TON`/gate boxes, `<circle>` inversion bubbles, no redundant 1-input gates), toggleable directly inside the `PLC I/O` equations card.
+- **PLCopen TC6 0201 XML Export (C3.2):** Pure `plcopen_xml.py` exports solved ladder/FBD rungs as well-formed PLCopen TC6 0201 XML with `BOOL`/`TON` `localVars` (`%IX`/`%QX` addresses for mapped PLC I/O), ST body round-trip comments, unsolved-rung documentation notes, CLI `--plcopen-out`, and a `Download plcopen.xml` button in the Export tab.
 - **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Schematics`, `Components (BOM)`, `Netlist / Wires`, `PLC I/O` + Boolean/ST equations, Pneumatic Sequence of Motion, and Label Cross-Reference panels, `Lint`, `Export` incl. `bom_grouped.csv`, `xref.csv`, and `sequence.csv`), a localized per-sheet selector for multi-sheet ZIP projects (switching every tab and the header KPIs), cross-sheet net prefixing (`S1:+24V`, ...), Light/Dark theme toggle, `EN | ES` language toggle with localized lint messages, restrictive CSP meta header, and CSV formula neutralization in every export (multi-sheet CSVs add a `sheet` column; ST listings get per-sheet headers).
 - **Security & Safety:** Bounded resource limits (`limits.py`) against zip bombs and runaway record counts, JSON payload script-breakout defense, CSV formula neutralization (`csv_safe_cell()`), and 100% local read-only inspection.
 
@@ -33,7 +34,7 @@ English | [Español](README.es.md)
 
 ## Supported Format Matrix
 
-| Format | Extension | Description | `v0.8.0` Status |
+| Format | Extension | Description | `v0.9.0` Status |
 | :--- | :--- | :--- | :--- |
 | **CADe_SIMU schematic** | `.cad` | Single-line cp1252 `CADe_SIMU*` stream | Full components, wires, nets, SVG, dossier |
 | **CADe_SIMU schematic** | *(none)* | Extensionless stream (magic-sniffed) | Full components, wires, nets, SVG, dossier |
@@ -45,7 +46,7 @@ English | [Español](README.es.md)
 
 ### Local CLI
 ```bash
-open-cimu --version                    # open-cimu 0.8.0
+open-cimu --version                    # open-cimu 0.9.0
 open-cimu inspect path/to/project.cad  # human summary (or extensionless file / .zip)
 open-cimu inspect path/to/project --json
 open-cimu report path/to/project.cad -o dossier.html --json-out project.json --csv-out bom.csv
