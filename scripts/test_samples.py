@@ -1,8 +1,9 @@
 """Parallel local sample-corpus runner for open-cimu (pure stdlib).
 
 Walks ``Samples/`` (gitignored, never committed) for CADe_SIMU files
-(``.cad`` or extensionless) and ``.zip`` wrappers, parses each one with the
-full detector + parser + netlist pipeline, and reports per-file results.
+(``.cad`` or extensionless) and ``.zip`` wrappers, runs each one through the
+full detector + parser + netlist + logic solver + PLC cross-reference + lint
+pipeline, and reports per-file results.
 
 Usage:
     python scripts/test_samples.py [-j WORKERS] [PATHS...]
@@ -21,6 +22,7 @@ _SRC_DIR = _REPO_ROOT / "src"
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
+from open_cimu.analysis import analyze_dossier
 from open_cimu.detector import find_cad_streams
 from open_cimu.limits import LimitExceededError
 from open_cimu.parser_cad import parse_stream
@@ -29,11 +31,11 @@ _DEFAULT_DIRS = ("Samples",)
 
 
 def run_one(path: Path) -> dict[str, object]:
-    """Parse a single sample file; never raises (returns a result record)."""
+    """Parse + analyze a single sample file; never raises (returns a result record)."""
     started = time.monotonic()
     try:
         streams = find_cad_streams(path)
-        results = [parse_stream(s.display_name, s.data) for s in streams]
+        results = [analyze_dossier(parse_stream(s.display_name, s.data)) for s in streams]
         elapsed = time.monotonic() - started
         counts = [r.summary_counts() for r in results]
         return {
@@ -44,9 +46,22 @@ def run_one(path: Path) -> dict[str, object]:
             "components": sum(c["components"] for c in counts),
             "wires": sum(c["wires"] for c in counts),
             "nets": sum(c["nets"] for c in counts),
+            "coils": sum(c["coils"] for c in counts),
+            "coils_solved": sum(c["coils_solved"] for c in counts),
+            "plc_in": sum(c["plc_inputs_mapped"] for c in counts),
+            "plc_out": sum(c["plc_outputs_mapped"] for c in counts),
+            "links": sum(c["pneumatic_links"] for c in counts),
             "errors": sum(c["findings_error"] for c in counts),
             "warnings": sum(c["findings_warning"] for c in counts),
             "infos": sum(c["findings_info"] for c in counts),
+            "lint_warn": sum(c["lint_warning"] for c in counts),
+            "lint_info": sum(c["lint_info"] for c in counts),
+            "unwired_input_fp": sum(
+                1
+                for r in results
+                for f in r.lint_findings
+                if f.code == "logic_input_unwired_on_plc"
+            ),
             "unmapped": sum(c["unmapped_type_codes"] for c in counts),
             "elapsed": round(elapsed, 3),
         }
@@ -84,17 +99,27 @@ def main() -> int:
     workers = max(1, min(args.workers, len(files)))
     print(f"running {len(files)} sample files with {workers} workers...")
     ok = fail = limit = 0
+    total_coils = total_solved = total_in = total_out = total_links = 0
+    total_fp = 0
     with ProcessPoolExecutor(max_workers=workers) as pool:
         for result in pool.map(run_one, files):
             status = result["status"]
             if status == "ok":
                 ok += 1
+                total_coils += result["coils"]
+                total_solved += result["coils_solved"]
+                total_in += result["plc_in"]
+                total_out += result["plc_out"]
+                total_links += result["links"]
+                total_fp += result["unwired_input_fp"]
                 print(
                     f"  OK    {result['path']}: {result['sheets']} sheet(s), "
                     f"{result['records']} records, {result['components']} components, "
-                    f"{result['wires']} wires, {result['nets']} nets, "
-                    f"{result['unmapped']} unmapped, "
-                    f"E/W/I={result['errors']}/{result['warnings']}/{result['infos']} "
+                    f"{result['nets']} nets, coils {result['coils_solved']}/{result['coils']}, "
+                    f"I/O {result['plc_in']}/{result['plc_out']}, "
+                    f"links {result['links']}, "
+                    f"E/W/I={result['errors']}/{result['warnings']}/{result['infos']}, "
+                    f"lint W/I={result['lint_warn']}/{result['lint_info']} "
                     f"({result['elapsed']}s)"
                 )
             elif status == "limit":
@@ -104,7 +129,13 @@ def main() -> int:
                 fail += 1
                 print(f"  FAIL  {result['path']}: {result['error']}")
 
-    print(f"\nsummary: {ok} ok, {fail} failed, {limit} limit-exceeded of {len(files)}")
+    print(
+        f"\nsummary: {ok} ok, {fail} failed, {limit} limit-exceeded of {len(files)}; "
+        f"coils solved {total_solved}/{total_coils}, "
+        f"PLC inputs {total_in}, PLC outputs {total_out}, "
+        f"cylinder links {total_links}, "
+        f"logic_input_unwired_on_plc {total_fp}"
+    )
     return 1 if (fail or limit) else 0
 
 

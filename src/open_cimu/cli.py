@@ -1,4 +1,9 @@
-"""open-cimu command line interface (pure stdlib argparse)."""
+"""open-cimu command line interface (pure stdlib argparse).
+
+Thin shell only: detection + parsing + analysis run through the module
+pipeline; rendering and serialization live in ``render_html.py`` /
+``render_svg.py`` / ``export.py``.
+"""
 
 from __future__ import annotations
 
@@ -8,10 +13,12 @@ import sys
 from pathlib import Path
 
 from open_cimu import __version__
+from open_cimu.analysis import analyze_dossier
 from open_cimu.detector import find_cad_streams
+from open_cimu.export import export_csv, export_json
 from open_cimu.limits import LimitExceededError
 from open_cimu.parser_cad import parse_stream
-from open_cimu.render_html import export_csv, render_dossier_html
+from open_cimu.render_html import render_dossier_html
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -40,9 +47,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def load_dossiers(path: str) -> list:
-    """Detect + parse every CADe_SIMU stream reachable from ``path``."""
+    """Detect + parse + analyze every CADe_SIMU stream reachable from ``path``."""
     streams = find_cad_streams(path)
-    return [parse_stream(s.display_name, s.data) for s in streams]
+    return [analyze_dossier(parse_stream(s.display_name, s.data)) for s in streams]
 
 
 def _print_summary(dossier) -> None:
@@ -58,17 +65,26 @@ def _print_summary(dossier) -> None:
         f"wires: {counts['wires']}  junctions: {counts['junctions']}  nets: {counts['nets']}"
     )
     print(
-        f"plc modules: {counts['plc_modules']}  pneumatic cylinders: "
-        f"{counts['pneumatic_cylinders']}  unmapped codes: {counts['unmapped_type_codes']}"
+        f"coils solved: {counts['coils_solved']}/{counts['coils']}  "
+        f"PLC I/O mapped: {counts['plc_inputs_mapped']} in / "
+        f"{counts['plc_outputs_mapped']} out  "
+        f"cylinder links: {counts['pneumatic_links']}"
     )
     print(
         f"findings: {counts['findings_error']} errors / "
-        f"{counts['findings_warning']} warnings / {counts['findings_info']} info"
+        f"{counts['findings_warning']} warnings / {counts['findings_info']} info  "
+        f"lint: {counts['lint_warning']} warnings / {counts['lint_info']} info"
     )
     for family, count in sorted(counts["by_family"].items()):
         print(f"  {family:<12} {count}")
+    if dossier.equations:
+        print("rung equations (Boolean / ST):")
+        for eq in dossier.equations:
+            print(f"  {eq.st if eq.solved else f'(* {eq.coil_label}: unsolved rung *)'}")
     for finding in dossier.findings:
         print(f"  [{finding.severity}] {finding.code}: {finding.message}")
+    for finding in dossier.lint_findings:
+        print(f"  [lint/{finding.severity}] {finding.code}: {finding.message}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -100,11 +116,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {out}")
         if args.json_out:
             json_path = Path(args.json_out)
-            merged = [d.to_dict() for d in dossiers]
-            json_path.write_text(
-                json.dumps(merged if len(merged) > 1 else merged[0], indent=2),
-                encoding="utf-8",
-            )
+            json_path.write_text(export_json(dossiers[0]), encoding="utf-8")
             print(f"wrote {json_path}")
         if args.csv_out:
             csv_path = Path(args.csv_out)

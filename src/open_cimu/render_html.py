@@ -1,16 +1,16 @@
-"""Standalone ISA-101.01 HTML dossier renderer with EN/ES + Dark/Light toggles.
+"""Standalone ISA-101.01 HTML dossier renderer (thin presentation layer only).
 
-The dossier is a single self-contained ``.html`` file: inline CSS (ISA-101
-tokens), inline JS (tab navigation, theme/language persistence, CSV/JSON
-export with formula neutralization), a restrictive CSP meta header, and the
-parsed project payload embedded as JSON. Zero external resources.
+Consumes a fully analyzed :class:`ProjectDossier` — no analysis, lint, or
+serialization logic lives here (see ``analysis.py`` and ``export.py``). The
+dossier is a single self-contained ``.html`` file: inline CSS (ISA-101
+tokens), inline JS (tab navigation, theme/language persistence, CSV/JSON/ST
+export via the shared neutralization rules), a restrictive CSP meta header,
+and the analyzed payload embedded as JSON. Zero external resources.
 """
 
 from __future__ import annotations
 
-import csv
 import html as html_mod
-import io
 import json
 
 from open_cimu.model import ProjectDossier
@@ -31,129 +31,40 @@ _TABS = [
     ("export", "Export", "Exportar"),
 ]
 
+# EN -> ES message templates for the lint rule + parse finding codes
+# ({d1}, {d2}, {d3} map to the |-separated detail fields).
+_ES_MESSAGES = {
+    "CIM001": "codigo de tipo no mapeado {d1} (geometria, etiqueta y nets preservadas)",
+    "CIM002": "registro truncado o malformado ({d1} tokens)",
+    "CIM003": "la net geometrica fusiona ids de net declarados {d1}",
+    "CIM004": "el id de net declarado {d1} esta dividido en {d2} nets geometricas desconectadas",
+    "CIM005": "{d1} cable(s) con net_id=0 recuperados por geometria",
+    "CIM006": "trailer $$$ ausente o tamano de hoja invalido",
+    "CIM008": "id de registro duplicado (claveado por idx secuencial)",
+    "wired_input_unused_in_logic": "la entrada cableada {d1} ({d2} en {d3}) nunca se usa en la logica Ladder/FBD",
+    "wired_output_undriven_in_logic": "la salida cableada {d1} ({d2} en {d3}) no esta accionada por ninguna bobina o puerta Ladder/FBD",
+    "logic_input_unwired_on_plc": "el contacto {d1} referencia la entrada {d1} que no esta cableada en el modulo PLC",
+    "logic_output_unwired_on_plc": "la bobina {d1} acciona la salida {d1} que no esta cableada en el modulo PLC",
+    "duplicate_normal_coil": "{d2} bobinas normales '=' comparten la etiqueta {d1} (use bobinas S/R para enclavamiento)",
+    "case_mismatch_tags": "la etiqueta '{d1}' tambien aparece como {d2} (diferencia de mayusculas)",
+    "solenoid_shared_across_cylinders": "el solenoide {d1} esta compartido entre los cilindros {d2}",
+}
 
-def csv_safe_cell(value: object) -> str:
-    """Neutralize CSV formula injection in a cell value (OWASP rule).
-
-    Prefixes values that start with ``=``, ``+``, ``-``, ``@``, tab or CR with
-    an apostrophe and strips structurally dangerous control characters
-    (newlines and other C0 codes; tab and CR are preserved inside the quoted
-    cell so no data is lost).
-    """
-    text = "" if value is None else str(value)
-    dangerous = text[:1] in {"=", "+", "-", "@", "\t", "\r"}
-    text = "".join(ch for ch in text if ch >= " " or ch in "\t\r")
-    if dangerous:
-        return "'" + text
-    return text
-
-
-def export_csv(dossier: ProjectDossier) -> str:
-    """BOM rows as CSV with formula-neutralized cells."""
-    out = io.StringIO()
-    writer = csv.writer(out)
-    writer.writerow(["rec_id", "type_code", "label", "family", "description", "x", "y", "net1", "net2"])
-    for c in dossier.components:
-        writer.writerow(
-            [
-                csv_safe_cell(c.rec_id),
-                csv_safe_cell(c.type_code),
-                csv_safe_cell(c.label),
-                csv_safe_cell(c.family),
-                csv_safe_cell(c.description),
-                csv_safe_cell(c.x),
-                csv_safe_cell(c.y),
-                csv_safe_cell(c.net1),
-                csv_safe_cell(c.net2),
-            ]
-        )
-    return out.getvalue()
-
-
-def export_json(dossier: ProjectDossier) -> str:
-    return json.dumps(dossier.to_dict(), indent=2, ensure_ascii=False)
+ES_MESSAGES = _ES_MESSAGES
 
 
 def _payload(dossiers: list[ProjectDossier], source_name: str) -> str:
     data = {
         "source": source_name,
-        "version": "0.1.0",
-        "sheets": [
-            {
-                "name": d.source,
-                "summary": d.summary_counts(),
-                "sheet": d.sheet.to_dict(),
-                "components": [c.to_dict() for c in d.components],
-                "wires": [w.to_dict() for w in d.wires],
-                "nets": [n.to_dict() for n in d.nets],
-                "findings": [f.to_dict() for f in d.findings],
-                "plcio": _plc_io_rows(d),
-            }
-            for d in dossiers
-        ],
+        "version": "0.2.0",
+        "sheets": [d.to_dict() for d in dossiers],
     }
-    # JSON-level escape keeps raw "<" out of the <script> data block (no </script> breakouts)
+    # JSON-level escape keeps raw "<" out of the <script> data block
     return json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
 
 
-def _plc_io_rows(dossier: ProjectDossier) -> list[dict[str, object]]:
-    """PLC I/O table rows: named PLC terminals + ladder/field devices on their nets."""
-    rows: list[dict[str, object]] = []
-
-    # Named PLC terminal rows (exact LOGO!/S7-1200 pin maps)
-    for net in dossier.nets:
-        for pin in net.pins:
-            if pin.get("family") != "plc":
-                continue
-            name = str(pin.get("pin", ""))
-            if name.startswith("I"):
-                role = "input"
-            elif name.startswith("Q"):
-                role = "output"
-            else:
-                role = "power"
-            rows.append(
-                {
-                    "role": role,
-                    "label": name,
-                    "type": "PLC terminal",
-                    "net": net.name or f"NET {net.net_id}",
-                    "plc": pin.get("label", ""),
-                }
-            )
-
-    # Field devices and ladder operands
-    for comp in dossier.components:
-        if comp.type_code in ("10050", "10051", "8000", "8004", "8008", "8012"):
-            role = "input"
-        elif comp.type_code in ("10060", "10061", "10062", "9003", "9008"):
-            role = "output"
-        else:
-            continue
-        net_name = ""
-        pin_name = ""
-        for net in dossier.nets:
-            for pin in net.pins:
-                if pin.get("rec_id") == comp.rec_id:
-                    net_name = net.name or f"NET {net.net_id}"
-                    pin_name = str(pin.get("pin", ""))
-                    break
-            if net_name:
-                break
-        rows.append(
-            {
-                "role": role,
-                "label": comp.label or f"REC {comp.rec_id}",
-                "type": comp.description + (f" (pin {pin_name})" if pin_name else ""),
-                "net": net_name or "-",
-                "plc": "-",
-            }
-        )
-    return rows
-
-
 def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -> str:
-    """Render the full standalone HTML dossier for one or more parsed sheets."""
+    """Render the full standalone HTML dossier for one or more analyzed sheets."""
     source_name = source_name or (dossiers[0].source if dossiers else "project")
     title = dossiers[0].sheet.titleblock.get("title", "") or source_name
     svg_blocks = "\n".join(
@@ -170,8 +81,7 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
         for i, (tid, en, es) in enumerate(_TABS)
     )
     panels_html = "\n".join(
-        f'<section class="tab-panel{" active" if tid == "schematics" else ""}" id="panel-{tid}">'
-        f"</section>"
+        f'<section class="tab-panel" id="panel-{tid}"></section>'
         for tid, _en, _es in _TABS
     )
 
@@ -259,8 +169,10 @@ td.num, th.num {{ font-variant-numeric:tabular-nums; }}
  background:var(--bg-elevated); }}
 .sheet-body {{ padding:8px 10px; overflow-x:auto; }}
 .sheet-body svg {{ max-width:100%; height:auto; display:block; }}
-.sheet-select {{ margin:0 0 12px; }}
-.export-btns {{ display:flex; gap:10px; flex-wrap:wrap; padding:14px; }}
+.st-well {{ background:#F1F3F6; color:#1E242B; font-family:ui-monospace,"Cascadia Code",Consolas,monospace;
+ font-size:13px; line-height:1.5; padding:12px 14px; margin:0; overflow-x:auto; white-space:pre; }}
+[data-theme="dark"] .st-well {{ background:#161A20; color:#E2E6EC; }}
+.export-btns {{ display:flex; gap:10px; flex-wrap:wrap; padding:14px; align-items:center; }}
 .export-btns button {{ padding:5px 10px; }}
 .btn-primary {{ background:#2563EB; border-color:#2563EB; color:#FFFFFF; }}
 footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-secondary);
@@ -269,7 +181,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
 </head>
 <body>
 <header>
-  <h1 data-en="{html_mod.escape(title)}" data-es="{html_mod.escape(title)}">{html_mod.escape(title)}</h1>
+  <h1>{html_mod.escape(title)}</h1>
   <div class="hdr-right">
     <span class="badge badge-info" data-en="Local-only inspector" data-es="Inspector solo local">Local-only inspector</span>
     <div class="seg" id="lang-seg">
@@ -291,8 +203,8 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
 <script>
 (function () {{
   "use strict";
-  var dataEl = document.getElementById("cimu-data");
-  var payload = JSON.parse(dataEl.textContent);
+  var ES_MESSAGES = {json.dumps(_ES_MESSAGES)};
+  var payload = JSON.parse(document.getElementById("cimu-data").textContent);
   var sheet = payload.sheets[0] || {{summary: {{}}}};
   var summary = sheet.summary || {{}};
 
@@ -303,12 +215,9 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     return node;
   }}
   function badge(sev, text) {{
-    var b = el("span", "badge badge-" + (sev || "neutral"), text);
-    return b;
+    return el("span", "badge badge-" + (sev === "warning" ? "warning" : sev === "error" ? "error" : "info"), text);
   }}
-  function esc(v) {{
-    return v === null || v === undefined ? "" : String(v);
-  }}
+  function esc(v) {{ return v === null || v === undefined ? "" : String(v); }}
   function csvSafe(v) {{
     var t = esc(v);
     if (/^[=+@\\t\\r]/.test(t)) return "'" + t;
@@ -323,16 +232,25 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     a.click();
     setTimeout(function () {{ URL.revokeObjectURL(a.href); a.remove(); }}, 0);
   }}
+  function localize(code, message, detail) {{
+    var tpl = ES_MESSAGES[code];
+    if (!tpl) return message;
+    var d = String(detail || "").split("|");
+    return tpl.replace("{{d1}}", d[0] || "").replace("{{d2}}", d[1] || "")
+              .replace("{{d3}}", d[2] || "");
+  }}
+  var lang = "en";
 
   // KPI pills
   var kpiMap = [
     ["records", "Records", "Registros"], ["components", "Components", "Componentes"],
-    ["wires", "Wires", "Cables"], ["junctions", "Junctions", "Uniones"],
-    ["nets", "Nets", "Nets"], ["plc_modules", "PLC Modules", "Modulos PLC"],
-    ["pneumatic_cylinders", "Cylinders", "Cilindros"],
-    ["findings_error", "Errors", "Errores"],
-    ["findings_warning", "Warnings", "Avisos"],
-    ["findings_info", "Info", "Info"]
+    ["wires", "Wires", "Cables"], ["nets", "Nets", "Nets"],
+    ["coils_solved", "Coils Solved", "Bobinas Resueltas"],
+    ["plc_inputs_mapped", "PLC Inputs", "Entradas PLC"],
+    ["plc_outputs_mapped", "PLC Outputs", "Salidas PLC"],
+    ["pneumatic_links", "Cyl. Links", "Enlaces Cil."],
+    ["findings_error", "Errors", "Errores"], ["findings_warning", "Warnings", "Avisos"],
+    ["lint_warning", "Lint Warnings", "Avisos Lint"], ["lint_info", "Lint Info", "Info Lint"]
   ];
   var kpis = document.getElementById("kpis");
   kpiMap.forEach(function (k) {{
@@ -351,8 +269,7 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     var thead = document.createElement("thead");
     var trh = document.createElement("tr");
     headers.forEach(function (h) {{
-      var th = el("th", monoCols && monoCols.indexOf(h) >= 0 ? "mono" : "", h);
-      trh.appendChild(th);
+      trh.appendChild(el("th", monoCols && monoCols.indexOf(h) >= 0 ? "mono" : "", h));
     }});
     thead.appendChild(trh);
     tableEl.appendChild(thead);
@@ -362,6 +279,12 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
       row.forEach(function (cell, ci) {{
         var td = el("td", monoCols && monoCols.indexOf(headers[ci]) >= 0 ? "mono" : "");
         if (cell && cell.__badge) {{ td.appendChild(badge(cell.sev, cell.text)); }}
+        else if (cell && cell.__loc) {{
+          td.dataset.lintCode = cell.code;
+          td.dataset.lintMessage = cell.message;
+          td.dataset.lintDetail = cell.detail || "";
+          td.textContent = cell.message;
+        }}
         else {{ td.textContent = esc(cell); }}
         tr.appendChild(td);
       }});
@@ -386,40 +309,115 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
   function renderNetlist() {{
     var rows = sheet.nets.map(function (n) {{
       return [n.net_id, n.name || (n.rail || "-"), n.points.length,
-        n.wire_ids.join(", "), n.pins.map(function (p) {{ return p.label || p.type_code; }}).join(", ") || "-"];
+        n.wire_idxs.join(", "),
+        n.pins.map(function (p) {{ return (p.label || p.type_code) + ":" + p.pin; }}).join(", ") || "-"];
     }});
-    return table(["net_id", "name", "points", "wire_ids", "pins"], rows, ["name", "wire_ids"]);
+    return table(["net_id", "name", "points", "wire_idxs", "pins"], rows, ["name", "wire_idxs"]);
   }}
 
   function renderPlcIo() {{
-    var rows = (sheet.plcio || []).map(function (r) {{
-      return [r.label, {{__badge: true, sev: r.role === "output" ? "warning" : "info",
-        text: r.role.toUpperCase()}}, r.type, r.net, r.plc];
+    var wrap = el("div");
+    var rows = (sheet.plc_io || []).map(function (ch) {{
+      return [ch.plc_label + " (" + ch.plc_type + ")", ch.terminal,
+        {{__badge: true, sev: ch.direction === "output" ? "warning" : "info",
+          text: ch.direction.toUpperCase()}},
+        ch.field_device || "-", ch.pneumatic || "-", ch.logic_usage,
+        {{__badge: true, sev: ch.mapped ? "info" : "warning",
+          text: ch.mapped ? "MAPPED" : "UNWIRED"}}];
     }});
-    return table(["label", "role", "type", "net", "plc"], rows, ["label", "net"]);
+    if (!rows.length) {{
+      rows = [["-", "-", {{__badge: true, sev: "info", text: "NONE"}},
+        "-", "-", "no PLC module terminals wired on this sheet", "-"]];
+    }}
+    wrap.appendChild(table(["plc", "terminal", "dir", "field device",
+      "pneumatic link", "logic usage", "status"], rows, ["terminal", "field device"]));
+    var eqs = (sheet.equations || []).filter(function (e) {{ return e.solved; }});
+    if (eqs.length) {{
+      var card = el("div", "card");
+      var head = el("div", "card-head");
+      var t1 = el("span", "card-title", "Boolean / ST Rung Equations");
+      t1.dataset.en = "Boolean / ST Rung Equations";
+      t1.dataset.es = "Ecuaciones de Rung Booleanas / ST";
+      head.appendChild(t1);
+      head.appendChild(el("span", "pill", eqs.length + " / " + (sheet.equations || []).length));
+      card.appendChild(head);
+      var well = el("pre", "st-well");
+      well.textContent = eqs.map(function (e) {{ return e.st; }}).join("\\n");
+      card.appendChild(well);
+      wrap.appendChild(card);
+    }}
+    var links = sheet.pneumatic_links || [];
+    if (links.length) {{
+      var card2 = el("div", "card");
+      var head2 = el("div", "card-head");
+      var t2 = el("span", "card-title", "Pneumatic Cross-Reference");
+      t2.dataset.en = "Pneumatic Cross-Reference";
+      t2.dataset.es = "Referencia Cruzada Neumatica";
+      head2.appendChild(t2);
+      head2.appendChild(el("span", "pill", links.length));
+      card2.appendChild(head2);
+      var rows2 = links.map(function (pl) {{
+        return [pl.device_label,
+          {{__badge: true, sev: "info", text: pl.device_kind === "solenoid" ? "SOLENOID" : "LIMIT SW"}},
+          pl.cylinders.map(function (c) {{ return c.label + " (" + c.role + ")"; }}).join(", "),
+          pl.plc_terminal || "-", pl.logic_usage];
+      }});
+      card2.appendChild(table(["device", "kind", "cylinders (role)", "plc", "logic usage"],
+        rows2, ["device", "cylinders (role)"]));
+      wrap.appendChild(card2);
+    }}
+    return wrap;
   }}
 
   function renderLint() {{
-    var rows = sheet.findings.map(function (f) {{
+    var parseRows = (sheet.findings || []).map(function (f) {{
       return [f.code, {{__badge: true, sev: f.severity, text: f.severity.toUpperCase()}},
-        f.message, f.rec_id === null ? "-" : f.rec_id];
+        {{__loc: true, code: f.code, message: f.message, detail: f.detail}}];
     }});
-    if (!rows.length) {{
-      rows = [["-", {{__badge: true, sev: "info", text: "CLEAN"}}, "No findings", "-"]];
+    var lintRows = (sheet.lint_findings || []).map(function (f) {{
+      return [f.code, {{__badge: true, sev: f.severity, text: f.severity.toUpperCase()}},
+        {{__loc: true, code: f.code, message: f.message, detail: f.detail}}];
+    }});
+    if (!parseRows.length && !lintRows.length) {{
+      parseRows = [["-", {{__badge: true, sev: "info", text: "CLEAN"}},
+        {{__loc: true, code: "", message: "No findings", detail: ""}}]];
     }}
-    return table(["code", "severity", "message", "rec_id"], rows, ["code"]);
+    var wrap = el("div");
+    if (parseRows.length) {{
+      var c1 = el("div", "card");
+      var h1 = el("div", "card-head");
+      var t1 = el("span", "card-title", "Parse & Netlist Findings");
+      t1.dataset.en = "Parse & Netlist Findings"; t1.dataset.es = "Hallazgos de Parse y Netlist";
+      h1.appendChild(t1);
+      c1.appendChild(h1);
+      c1.appendChild(table(["code", "severity", "message"], parseRows, ["code"]));
+      wrap.appendChild(c1);
+    }}
+    if (lintRows.length) {{
+      var c2 = el("div", "card");
+      var h2 = el("div", "card-head");
+      var t2 = el("span", "card-title", "Rule-Based Lint");
+      t2.dataset.en = "Rule-Based Lint"; t2.dataset.es = "Lint Basado en Reglas";
+      h2.appendChild(t2);
+      c2.appendChild(h2);
+      c2.appendChild(table(["code", "severity", "message"], lintRows, ["code"]));
+      wrap.appendChild(c2);
+    }}
+    return wrap;
   }}
 
   function renderExport() {{
     var wrap = el("div", "export-btns");
-    var btnJson = el("button", "btn-primary", "Download project.json");
-    btnJson.dataset.en = "Download project.json"; btnJson.dataset.es = "Descargar project.json";
-    btnJson.addEventListener("click", function () {{
+    function btn(textEn, textEs, fn, primary) {{
+      var b = el("button", primary ? "btn-primary" : "", textEn);
+      b.dataset.en = textEn; b.dataset.es = textEs;
+      b.addEventListener("click", fn);
+      wrap.appendChild(b);
+    }}
+    btn("Download project.json", "Descargar project.json", function () {{
       download("project.json", JSON.stringify(payload, null, 2), "application/json");
-    }});
-    var btnCsv = el("button", "", "Download bom.csv");
-    btnCsv.dataset.en = "Download bom.csv"; btnCsv.dataset.es = "Descargar bom.csv";
-    btnCsv.addEventListener("click", function () {{
+    }}, true);
+    btn("Download bom.csv", "Descargar bom.csv", function () {{
       var lines = [["rec_id", "type_code", "label", "family", "description", "x", "y",
         "net1", "net2"].join(",")];
       sheet.components.forEach(function (c) {{
@@ -428,12 +426,27 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
       }});
       download("bom.csv", lines.join("\\n"), "text/csv");
     }});
-    wrap.appendChild(btnJson);
-    wrap.appendChild(btnCsv);
+    btn("Download plc_io.csv", "Descargar plc_io.csv", function () {{
+      var lines = [["plc", "terminal", "direction", "field_device", "field_device_type",
+        "net", "pneumatic", "logic_usage", "mapped"].join(",")];
+      (sheet.plc_io || []).forEach(function (ch) {{
+        lines.push([ch.plc_label, ch.terminal, ch.direction, ch.field_device,
+          ch.field_device_type, ch.net, ch.pneumatic, ch.logic_usage,
+          ch.mapped ? "yes" : "no"].map(csvSafe).join(","));
+      }});
+      download("plc_io.csv", lines.join("\\n"), "text/csv");
+    }});
+    btn("Download logic.st", "Descargar logic.st", function () {{
+      var out = ["(* open-cimu rung equations - " + payload.source + " *)"];
+      (sheet.equations || []).forEach(function (e) {{
+        out.push(e.solved ? e.st : "(* " + e.coil_label + ": unsolved rung *)");
+      }});
+      download("logic.st", out.join("\\n") + "\\n", "text/plain");
+    }});
     var note = el("p", "", "CSV cells are formula-neutralized (=, +, -, @ prefixes).");
     note.dataset.en = "CSV cells are formula-neutralized (=, +, -, @ prefixes).";
     note.dataset.es = "Las celdas CSV se neutralizan contra inyeccion de formulas (=, +, -, @).";
-    note.style.cssText = "color:var(--ink-secondary);font-size:12px";
+    note.style.cssText = "color:var(--ink-secondary);font-size:12px;width:100%;margin:0";
     wrap.appendChild(note);
     return wrap;
   }}
@@ -477,14 +490,24 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
     setTheme(root.dataset.theme === "dark" ? "light" : "dark");
   }});
 
-  // Language toggle (EN/ES)
-  function setLang(lang) {{
+  // Language toggle (EN/ES) with lint message localization
+  function localizeLintMessages() {{
+    document.querySelectorAll("[data-lint-code]").forEach(function (td) {{
+      var code = td.dataset.lintCode;
+      var message = td.dataset.lintMessage;
+      var detail = td.dataset.lintDetail || "";
+      td.textContent = lang === "es" ? localize(code, message, detail) : message;
+    }});
+  }}
+  function setLang(newLang) {{
+    lang = newLang;
     document.querySelectorAll("[data-en]").forEach(function (node) {{
       if (node.dataset.en) node.textContent = lang === "es" ? node.dataset.es : node.dataset.en;
     }});
     document.documentElement.lang = lang;
     document.getElementById("lang-en").classList.toggle("active", lang === "en");
     document.getElementById("lang-es").classList.toggle("active", lang === "es");
+    localizeLintMessages();
     try {{ localStorage.setItem("cimu-lang", lang); }} catch (e) {{ /* private mode */ }}
   }}
   var savedLang = null;
@@ -499,10 +522,4 @@ footer {{ font-size:10.5px; line-height:1.3; padding:6px 14px; color:var(--ink-s
 """
 
 
-__all__ = [
-    "CSP_META",
-    "csv_safe_cell",
-    "export_csv",
-    "export_json",
-    "render_dossier_html",
-]
+__all__ = ["CSP_META", "ES_MESSAGES", "render_dossier_html"]

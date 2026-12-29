@@ -5,11 +5,10 @@
 - [x] C1.1 — Core parser, netlist, SVG schematics, HTML dossier, CLI, tests, docs.
 - [ ] C1.2 — Multi-sheet projects: several `CADe_SIMU` streams in one `.zip` dossier
       with a per-sheet selector and cross-sheet net prefixing.
-- [ ] C1.3 — Ladder/FBD rung topology extraction: map contacts/gates/timers/coils
-      into Boolean equations with PLC I/O cross-references (terminal names I/Q)
-      for the PLC I/O and Lint tabs.
-- [ ] C1.4 — Pneumatic circuit extraction: valve-to-cylinder port mapping and
-      sequence-of-motion (A+/A-) summary tables.
+- [x] C1.3 — Modular Ladder/FBD rung Boolean/ST solver, PLC I/O + pneumatic
+      cross-reference, and rule-based lint engine (7 rules).
+- [ ] C1.4 — Pneumatic sequence-of-motion (A+/A-) summary tables from the
+      solved equations and cylinder links.
 
 ## v0.2.x (C2 — Analysis)
 

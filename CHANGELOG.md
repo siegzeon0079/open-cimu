@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
+### Added
+- **C1.3 — Modular Rung Boolean/ST Solver (`logic_solver.py`):** Backtracks strictly Right-to-Left from every Ladder/FBD coil (`=`/`S`/`R`) to the `+24V` rail nets through directed contacts (`L -> R`), FBD gates (`IN1, IN2 -> OUT`), and TON timers (`IN -> Q`), with memoization and a cycle stack guard against parallel-branch backfeed loops. Deterministic IEC 61131-3 ST / Boolean output (`AND`, `OR`, `NOT`, `TON(<label>, IN=<expr>, PT=<preset>)`) ordered top-to-bottom, left-to-right by coil `(y, x)`; block dispatch via a clean handler registry (`DRIVER_HANDLERS`) so future blocks (`TOF`, `CTU`, `CTD`, `NOT`, `XOR`) register in one place.
+- **PLC I/O & Pneumatic Cross-Reference (`plc_xref.py`):** LOGO! (`10202`) and S7-1200 (`10203`) input/output terminals traced through the netlist to field inputs, solenoids, lamps, and motors, cross-referenced against Ladder/FBD contact usage and `=`/`S`/`R` coil drivers; limit switches (`-a0`, `-a1`, ...) and solenoids (`ev1`, `ev2`, ...) linked to pneumatic cylinders (`10500`/`10501`) by tag subfields with case-insensitive matching (device-centric `PneumaticLink` rows).
+- **Declarative Lint Engine (`lint.py`):** Seven independent rule functions registered in `LINT_RULES` — `wired_input_unused_in_logic`, `wired_output_undriven_in_logic`, `logic_input_unwired_on_plc`, `logic_output_unwired_on_plc`, `duplicate_normal_coil`, `case_mismatch_tags` (all warnings) and `solenoid_shared_across_cylinders` (info) — each returning `LintFinding` records keyed by record idx.
+- **Netlist Module Split (`netlist.py`):** Union-find extraction moved into its own focused module with the junction-on-segment guarantee (every `4001` junction on a wire interior unions with it) and duplicate-`rec_id` safety (all edges/pins/cross-references keyed by the sequential record index `idx` — duplicates occur in 10/22 real samples). Pin-to-pin abutment (coincident component pins with no wire, 57 corpus points) now resolves.
+- **Centralized Export Layer (`export.py`):** `csv_safe_cell()`, BOM CSV, PLC I/O CSV, project JSON, and ST listing shared by the CLI and the HTML dossier.
+- **Dossier & CLI Integration:** `PLC I/O` tab now shows terminal / direction / field device / pneumatic link / logic usage plus a Boolean/ST equations panel and the pneumatic cross-reference table; `Lint` tab shows severity-badged parse and rule findings with EN/ES localized messages; `Export` tab adds `plc_io.csv` and `logic.st`. `open-cimu inspect` (human and `--json`) surfaces `equations`, `plc_io`, and lint.
+- **Verification corpus (22 local samples, gitignored):** 198/198 coils solved, 129 mapped PLC inputs, 64 mapped PLC outputs, 138 cylinder links, 0 false-positive `logic_input_unwired_on_plc`.
+
+### Changed
+- Strict single-responsibility module split with one-way data flow (`parser -> netlist -> analysis -> model -> render/export`); `render_html.py` is now a thin presentation layer (enforced by test).
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
