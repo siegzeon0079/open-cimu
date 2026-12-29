@@ -1,0 +1,101 @@
+# open-cimu (`open-cimu`)
+
+Pure-Python offline inspector & ISA-101.01 visualizer for CADe_SIMU schematics and PLC projects (`.cad` and extensionless files).
+
+English | [Español](README.es.md)
+
+[![Version](https://img.shields.io/badge/version-v0.1.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.1.0)
+[![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
+[![Dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-16A34A)](#overview--key-features)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0F172A)](LICENSE)
+
+---
+
+## Overview & Key Features
+
+- **Zero-Dependency Pure-Stdlib Core (`>=3.11`):** No third-party runtime packages. Everything runs locally via the CLI — files never leave your machine.
+- **CADe_SIMU Stream Detection:** Magic-sniffs the `CADe_SIMU*` header in both `.cad` and extensionless files, plus `.zip` wrapper archives (recursive up to `MAX_ZIP_DEPTH = 3` with a shared cumulative decompressed-byte budget).
+- **Clean-Room Record Parser:** Exact variable-length record tokenizer for the single-line cp1252 stream — standard 25-token records, 26-token pneumatic cylinder records (`10500`/`10501`), trailer sheet size (`279x210`, `400x400`, ...), and title-block metadata (date, title).
+- **30 Verified Type Codes:** Motors (`1002`), power rails (`3008`/`3009`/`3000`/`3001`/`3003`/`3010`), wires & junctions (`4000`/`4001`/`4009`/`4018`/`4019`), field inputs (`8000`/`8004`/`8008`/`8012`), field outputs (`9003`/`9008`), FBD gates (`10000`/`10010`), ladder symbols (`10050`/`10051`/`10060`/`10061`/`10062`/`10066` TON), PLC modules (`10202` LOGO!, `10203` S7-1200, IP in the record tail), and pneumatic cylinders (`10500`/`10501`). Unmapped codes fall back gracefully with exact geometry, label, and net connections preserved.
+- **Union-Find Electrical Netlist:** Netlist extraction over wire endpoints, junction dots, and component pin geometry, with the file-declared `net1`/`net2` ids as a secondary cross-check (un-simulated gate-to-coil wires can carry `net_id = 0` and are recovered geometrically).
+- **Theme-Aware SVG Schematics:** Full-sheet schematics on real sheet dimensions with color-coded power rails and wires, crisp IEC 60617 glyphs for every mapped code, and clean labeled bounding-box fallbacks for unmapped codes — Dark/Light ISA-101 CSS tokens throughout.
+- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Schematics`, `Components (BOM)`, `Netlist / Wires`, `PLC I/O`, `Lint`, `Export`), Light/Dark theme toggle, `EN | ES` language toggle, restrictive CSP meta header, and CSV formula neutralization in every export.
+- **Security & Safety:** Bounded resource limits (`limits.py`) against zip bombs and runaway record counts, JSON payload script-breakout defense, CSV formula neutralization (`csv_safe_cell()`), and 100% local read-only inspection.
+
+---
+
+## Supported Format Matrix
+
+| Format | Extension | Description | `v0.1.0` Status |
+| :--- | :--- | :--- | :--- |
+| **CADe_SIMU schematic** | `.cad` | Single-line cp1252 `CADe_SIMU*` stream | Full components, wires, nets, SVG, dossier |
+| **CADe_SIMU schematic** | *(none)* | Extensionless stream (magic-sniffed) | Full components, wires, nets, SVG, dossier |
+| **Bundle archive** | `.zip` | Wrapper archive containing CADe_SIMU files | Recursive (`MAX_ZIP_DEPTH = 3`) |
+
+---
+
+## Quick Start
+
+### Local CLI
+```bash
+open-cimu --version                    # open-cimu 0.1.0
+open-cimu inspect path/to/project.cad  # human summary (or extensionless file / .zip)
+open-cimu inspect path/to/project --json
+open-cimu report path/to/project.cad -o dossier.html --json-out project.json --csv-out bom.csv
+```
+
+Install from source (dev extras for tests/lint):
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+```
+
+Or run without installing anything:
+```bash
+PYTHONPATH=src python3 -m open_cimu inspect path/to/project.cad
+```
+
+---
+
+## Sibling Ecosystem
+
+| Repository | Target Platform | Formats |
+| :--- | :--- | :--- |
+| **[open-smc2](https://github.com/siegzeon0079/open-smc2)** | Omron Sysmac Studio | `.smc2` |
+| **[open-awl](https://github.com/siegzeon0079/open-awl)** | Siemens STEP 7 (Classic) | `.s7p`, `.zip` |
+| **[open-zap](https://github.com/siegzeon0079/open-zap)** | Siemens TIA Portal | `.zap*`, `.ap*` |
+| **[open-ab](https://github.com/siegzeon0079/open-ab)** | Rockwell / Allen-Bradley (Studio 5000, RSLogix 500, CCW, PanelView, PowerFlex) | `.ACD`, `.L5X`, `.L5K`, `.RSS`, `.ccwarc`, `.apa`, `.csf`, `.iuux` |
+| **[open-loguito](https://github.com/siegzeon0079/open-loguito)** | Siemens LOGO!Soft Comfort | `.lsc`, `.lld`, `.lma`, `.lnp`, `.mnp`, `.zip` |
+| **[open-cimu](https://github.com/siegzeon0079/open-cimu)** | **CADe_SIMU** | **`.cad`, extensionless, `.zip`** |
+
+---
+
+## Development & Verification
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/pytest -q
+.venv/bin/python3 -m open_cimu --version
+git diff --check
+```
+
+- Parallel local sample corpus testing: `python scripts/test_samples.py -j 4` (`Samples/` is local-only and gitignored — real corpus files are never committed).
+- [docs/CADESIMU_FORMAT.md](docs/CADESIMU_FORMAT.md) — clean-room stream layout, record tokenizer, and type-code catalog.
+- [docs/TODO.md](docs/TODO.md) — roadmap.
+- [docs/design_guidelines.md](docs/design_guidelines.md) — locked byte-for-byte ISA-101 / IEC sibling design contract (never edited here).
+
+---
+
+## Disclaimers & Notices
+
+### Trademark & Non-Affiliation
+`open-cimu` is an independent, clean-room open-source project. CADe_SIMU is a third-party schematic simulation tool; this project is not affiliated with, endorsed by, or sponsored by its author. All product names are used for identification purposes only.
+
+### Engineering & Industrial Safety
+This tool is provided for **read-only offline inspection, documentation, and educational review only**. It must **not** be used as the sole basis for safety-critical decisions, commissioning, or modifying live industrial control systems. Always verify logic in the official vendor engineering environment before deploying to physical hardware.
+
+### Clean-Room & Privacy
+`open-cimu` is implemented in pure Python using clean-room analysis of public/cleartext file structures. It never modifies or re-saves vendor files, enforces bounded resource limits against hostile archives, and runs 100% locally with zero telemetry or file uploads.
+
+### AI-Assisted Development
+Portions of this codebase, documentation, and test suite were developed with AI coding assistance and reviewed, tested, and verified by the maintainer.

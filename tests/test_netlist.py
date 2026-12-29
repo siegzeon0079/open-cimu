@@ -1,0 +1,209 @@
+"""Union-find electrical netlist extraction tests."""
+
+from __future__ import annotations
+
+from helpers import build_stream, component, cylinder, junction, wire
+
+from open_cimu.parser_cad import parse_stream
+
+
+def _dossier(records):
+    return parse_stream("nets.cad", build_stream(records))
+
+
+def test_junction_merges_t_connection() -> None:
+    """A junction dot merges a T-drop with a pass-through horizontal wire."""
+    d = _dossier(
+        [
+            wire(1, x=0, y=10, x2=50, y2=10, net=1),
+            wire(2, x=25, y=10, x2=25, y2=40, net=2),
+            junction(3, x=25, y=10, net=1),
+        ]
+    )
+    assert len(d.nets) == 1
+    net = d.nets[0]
+    assert set(net.wire_ids) == {1, 2}
+    assert net.declared_ids == [1, 2]  # merged distinct declared ids
+    assert any(f.code == "CIM003" for f in d.findings)
+
+
+def test_crossing_wires_without_junction_stay_separate() -> None:
+    d = _dossier(
+        [
+            wire(1, x=0, y=10, x2=50, y2=10, net=1),
+            wire(2, x=25, y=0, x2=25, y2=50, net=2),
+        ]
+    )
+    assert len(d.nets) == 2
+
+
+def test_component_pins_attach_to_nets() -> None:
+    """Contact anchor pin and opposite-edge pin land on their wires."""
+    d = _dossier(
+        [
+            component(1, "10050", label="I1", x=60, y=10, bx=-3, by=-9, w=15, h=9, net1=1, net2=2),
+            wire(2, x=0, y=10, x2=60, y2=10, net=1),
+            wire(3, x=72, y=10, x2=100, y2=10, net=2),
+        ]
+    )
+    assert len(d.nets) == 2
+    labels = {p["label"] for net in d.nets for p in net.pins}
+    assert labels == {"I1"}
+    pin_points = sorted(
+        (p["point"][0], p["point"][1]) for net in d.nets for p in net.pins
+    )
+    assert pin_points == [(60.0, 10.0), (72.0, 10.0)]
+
+
+def test_rail_unnamed_when_no_wire_touches_it() -> None:
+    d = _dossier(
+        [
+            component(1, "3008", label="-X", extra="#########", x=20, y=10, bx=-12, by=-9, w=6, h=3),
+            wire(2, x=26, y=10, x2=50, y2=10, net=5),
+        ]
+    )
+    assert len(d.nets) == 1
+    assert d.nets[0].rail == ""
+    assert d.nets[0].name == "N5"  # non-rail nets keep their declared id name
+
+
+def test_rail_pin_connects_when_wire_reaches_anchor() -> None:
+    d = _dossier(
+        [
+            component(1, "3008", label="-X", extra="#########", x=20, y=10, bx=-12, by=-9, w=6, h=3),
+            wire(2, x=20, y=10, x2=50, y2=10, net=5),
+        ]
+    )
+    net = d.nets[0]
+    assert net.name == "+24V"
+    assert 2 in net.wire_ids
+    assert any(p["type_code"] == "3008" for p in net.pins)
+
+
+def test_zero_net_id_wire_recovered_geometrically() -> None:
+    """Gate-to-coil wires with net_id=0 are recovered via union-find geometry."""
+    d = _dossier(
+        [
+            component(1, "10010", label="U1", x=60, y=10, bx=-3, by=-9, w=21, h=15, net1=1, net2=2),
+            component(2, "10060", label="Q1", x=100, y=16, bx=-3, by=-9, w=15, h=9, net1=2, net2=3),
+            # gate OUT pin = (60+15, 10+6) = (75, 16); coil L pin = (100, 16)
+            wire(3, x=75, y=16, x2=100, y2=16, net=0),
+        ]
+    )
+    joined = [n for n in d.nets if 3 in n.wire_ids]
+    assert len(joined) == 1
+    assert any(f.code == "CIM005" for f in d.findings)
+    # both gate output pin and coil input pin share the recovered net
+    pin_names = {(p["label"], p["pin"]) for p in joined[0].pins}
+    assert pin_names == {("U1", "OUT"), ("Q1", "L")}
+
+
+def test_gate_pin_offsets_in1_in2_out() -> None:
+    d = _dossier(
+        [
+            component(1, "10000", label="U1", x=60, y=10, bx=-3, by=-9, w=21, h=15),
+            wire(2, x=40, y=10, x2=60, y2=10, net=1),  # IN1 = (60, 10)
+            wire(3, x=40, y=16, x2=60, y2=16, net=2),  # IN2 = (60, 16)
+            wire(4, x=75, y=16, x2=95, y2=16, net=3),  # OUT = (75, 16)
+        ]
+    )
+    pins = {(p["pin"], (p["point"][0], p["point"][1])) for n in d.nets for p in n.pins}
+    assert pins == {("IN1", (60.0, 10.0)), ("IN2", (60.0, 16.0)), ("OUT", (75.0, 16.0))}
+
+
+def test_dual_dc_rail_two_named_nets() -> None:
+    """3010 dual DC +/- rail: pin (0,0) = '+', pin (6,0) = '-'."""
+    d = _dossier(
+        [
+            component(1, "3010", label="-X", extra="#########", x=20, y=10, bx=-12, by=-9, w=12, h=3),
+            wire(2, x=0, y=10, x2=20, y2=10, net=1),  # '+' terminal at (20, 10)
+            wire(3, x=26, y=10, x2=50, y2=40, net=2),  # '-' terminal at (26, 10)
+        ]
+    )
+    by_name = {n.name: n for n in d.nets if n.rail}
+    assert set(by_name) == {"+", "-"}
+    assert 2 in by_name["+"].wire_ids
+    assert 3 in by_name["-"].wire_ids
+
+
+def test_logo_plc_terminal_map() -> None:
+    """LOGO! 10202: I1=(24,0), I4=(42,0) with the 6-unit divider gap before I5=(54,0)."""
+    d = _dossier(
+        [
+            component(1, "10202", label="LOGO", extra="#########", x=30, y=72, bx=-3, by=-3, w=87, h=105, tail="192.168.0.1"),
+            wire(2, x=54, y=72, x2=54, y2=40, net=7),  # I1 terminal = (30+24, 72)
+            wire(3, x=72, y=72, x2=72, y2=40, net=8),  # I4 terminal = (30+42, 72)
+            wire(4, x=84, y=72, x2=84, y2=40, net=9),  # I5 terminal = (30+54, 72)
+        ]
+    )
+    plc_pins = {(p["pin"], p["point"][0]) for n in d.nets for p in n.pins if p["family"] == "plc"}
+    assert plc_pins == {("I1", 54.0), ("I4", 72.0), ("I5", 84.0)}
+    comp = d.components[0]
+    assert comp.params["ip"] == "192.168.0.1"
+
+
+def test_s71200_plc_terminal_map() -> None:
+    """S7-1200 10203: L1=(9,0), I0.0=(45,0), I0.2=(57,0), Q0.1=(93,138)."""
+    d = _dossier(
+        [
+            component(1, "10203", label="PLC", extra="#########", x=40, y=60, bx=-3, by=-3, w=165, h=141, tail="10.0.0.2"),
+            wire(2, x=49, y=60, x2=49, y2=30, net=1),  # L1 = (40+9, 60)
+            wire(3, x=97, y=60, x2=97, y2=30, net=2),  # I0.2 = (40+57, 60)
+            wire(4, x=133, y=198, x2=133, y2=230, net=3),  # Q0.1 = (40+93, 60+138)
+        ]
+    )
+    plc_pins = {p["pin"] for n in d.nets for p in n.pins if p["family"] == "plc"}
+    assert plc_pins == {"L1", "I0.2", "Q0.1"}
+
+
+def test_field_input_pin_offsets_13_14() -> None:
+    """Pushbuttons/limit switches: pin 13 = (0,0), pin 14 = (0,12)."""
+    d = _dossier(
+        [
+            component(1, "8000", label="S1", extra="##13#14######", x=40, y=36, bx=-18, by=-3, w=6, h=15),
+            wire(2, x=40, y=36, x2=40, y2=10, net=1),  # pin 13
+            wire(3, x=40, y=48, x2=40, y2=80, net=2),  # pin 14 = (40, 36+12)
+        ]
+    )
+    pins = {(p["pin"], (p["point"][0], p["point"][1])) for n in d.nets for p in n.pins}
+    assert pins == {("13", (40.0, 36.0)), ("14", (40.0, 48.0))}
+
+
+def test_cylinders_have_no_wire_pins() -> None:
+    """Pneumatic cylinders bind to solenoids by tag subfields, not wire geometry."""
+    d = _dossier(
+        [
+            cylinder(1, "10501", label="A", extra="##50#50#-a0##-a1#-a0##-a1#ev1", x=100, y=40, bx=-18, by=-9, w=69, h=57, tail="ev2"),
+            wire(2, x=100, y=40, x2=120, y2=40, net=1),  # wire crosses the anchor point
+        ]
+    )
+    assert all(p["family"] != "pneumatic" for n in d.nets for p in n.pins)
+
+
+def test_declared_id_split_across_nets_linted() -> None:
+    d = _dossier(
+        [
+            wire(1, x=0, y=0, x2=10, y2=0, net=9),
+            wire(2, x=100, y=0, x2=110, y2=0, net=9),
+        ]
+    )
+    assert len(d.nets) == 2
+    assert any(f.code == "CIM004" for f in d.findings)
+
+
+def test_latching_project_netlist() -> None:
+    """Synthetic +24V / pushbutton / contact / coil / 0V chain forms one serial net path."""
+    from helpers import latching_project
+
+    d = parse_stream("latch.cad", latching_project())
+    counts = d.summary_counts()
+    assert counts["components"] == 5
+    assert counts["wires"] == 5
+    names = sorted(n.name for n in d.nets if n.rail)
+    assert names == ["+24V", "0V"]
+    # every wire belongs to some net
+    covered = {wid for n in d.nets for wid in n.wire_ids}
+    assert covered == {6, 7, 8, 9, 10}
+    # pushbutton, contact and coil pins all landed on nets
+    pin_labels = {p["label"] for n in d.nets for p in n.pins}
+    assert {"S1", "K1", "Q1"} <= pin_labels

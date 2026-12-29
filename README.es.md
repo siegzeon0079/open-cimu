@@ -1,0 +1,101 @@
+# open-cimu (`open-cimu`)
+
+Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y proyectos PLC de CADe_SIMU (archivos `.cad` y sin extension).
+
+[English](README.md) | Español
+
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.1.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.1.0)
+[![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
+[![Dependencias](https://img.shields.io/badge/dependencias-cero%20(stdlib)-16A34A)](#descripción-y-características-principales)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0F172A)](LICENSE)
+
+---
+
+## Descripción y Características Principales
+
+- **Núcleo en Python Puro (`>=3.11`, sin dependencias):** Cero paquetes de terceros en tiempo de ejecución. Todo funciona localmente por CLI — los archivos nunca salen de su máquina.
+- **Detección de Flujos CADe_SIMU:** Rastrea la cabecera `CADe_SIMU*` por magia de bytes en archivos `.cad` y sin extension, mas archivos contenedores `.zip` (recursivo hasta `MAX_ZIP_DEPTH = 3` con presupuesto acumulativo compartido de bytes descomprimidos).
+- **Parser de Registros Clean-Room:** Tokenizador exacto de longitud variable para el flujo cp1252 de una sola linea — registros estandar de 25 tokens, registros de 26 tokens para cilindros neumaticos (`10500`/`10501`), tamano de hoja del trailer (`279x210`, `400x400`, ...) y metadatos del cajetin (fecha, titulo).
+- **30 Codigos de Tipo Verificados:** Motores (`1002`), rieles de alimentacion (`3008`/`3009`/`3000`/`3001`/`3003`/`3010`), cables y uniones (`4000`/`4001`/`4009`/`4018`/`4019`), entradas de campo (`8000`/`8004`/`8008`/`8012`), salidas de campo (`9003`/`9008`), puertas FBD (`10000`/`10010`), simbolos ladder (`10050`/`10051`/`10060`/`10061`/`10062`/`10066` TON), modulos PLC (`10202` LOGO!, `10203` S7-1200, IP en la cola del registro) y cilindros neumaticos (`10500`/`10501`). Los codigos no mapeados degradan con elegancia conservando la geometria exacta, la etiqueta y las conexiones de red.
+- **Netlist Electrica con Union-Find:** Extraccion de la netlist sobre extremos de cables, puntos de union y geometria de pines de componentes, con los ids `net1`/`net2` declarados en el archivo como verificacion cruzada secundaria (los cables puerta-bobina no simulados pueden llevar `net_id = 0` y se recuperan geometricamente).
+- **Esquematicos SVG con Temas:** Hojas completas con dimensiones reales, rieles de alimentacion y cables codificados por color, glifos IEC 60617 nítidos para cada codigo mapeado y cajas delimitadoras etiquetadas para codigos no mapeados — tokens CSS ISA-101 Oscuro/Claro en todo el render.
+- **Dossier HTML Interactivo ISA-101.01:** Diseno de 6 pestañas (`Esquemas`, `Componentes (BOM)`, `Netlist / Cables`, `E/S del PLC`, `Diagnostico`, `Exportar`), tema Claro/Oscuro, selector `EN | ES`, cabecera meta CSP restrictiva y neutralizacion de inyeccion de formulas CSV en cada exportacion.
+- **Seguridad y Proteccion:** Limites de recursos acotados (`limits.py`) contra bombas zip y conteos de registros desbocados, defensa contra rupturas de script en payloads JSON, neutralizacion de formulas CSV (`csv_safe_cell()`) e inspeccion local 100% de solo lectura.
+
+---
+
+## Matriz de Formatos Soportados
+
+| Formato | Extension | Descripción | Estado `v0.1.0` |
+| :--- | :--- | :--- | :--- |
+| **Esquematico CADe_SIMU** | `.cad` | Flujo cp1252 de una linea `CADe_SIMU*` | Componentes, cables, nets, SVG y dossier completos |
+| **Esquematico CADe_SIMU** | *(ninguna)* | Flujo sin extension (detectado por magia) | Componentes, cables, nets, SVG y dossier completos |
+| **Archivo contenedor** | `.zip` | Archivo zip con archivos CADe_SIMU dentro | Recursivo (`MAX_ZIP_DEPTH = 3`) |
+
+---
+
+## Inicio Rapido
+
+### CLI Local
+```bash
+open-cimu --version                    # open-cimu 0.1.0
+open-cimu inspect ruta/proyecto.cad    # resumen legible (o archivo sin extension / .zip)
+open-cimu inspect ruta/proyecto --json
+open-cimu report ruta/proyecto.cad -o dossier.html --json-out project.json --csv-out bom.csv
+```
+
+Instalacion desde fuente (extras de dev para tests/lint):
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+```
+
+O ejecutar sin instalar nada:
+```bash
+PYTHONPATH=src python3 -m open_cimu inspect ruta/proyecto.cad
+```
+
+---
+
+## Ecosistema de Companeros
+
+| Repositorio | Plataforma Objetivo | Formatos |
+| :--- | :--- | :--- |
+| **[open-smc2](https://github.com/siegzeon0079/open-smc2)** | Omron Sysmac Studio | `.smc2` |
+| **[open-awl](https://github.com/siegzeon0079/open-awl)** | Siemens STEP 7 (Clasico) | `.s7p`, `.zip` |
+| **[open-zap](https://github.com/siegzeon0079/open-zap)** | Siemens TIA Portal | `.zap*`, `.ap*` |
+| **[open-ab](https://github.com/siegzeon0079/open-ab)** | Rockwell / Allen-Bradley (Studio 5000, RSLogix 500, CCW, PanelView, PowerFlex) | `.ACD`, `.L5X`, `.L5K`, `.RSS`, `.ccwarc`, `.apa`, `.csf`, `.iuux` |
+| **[open-loguito](https://github.com/siegzeon0079/open-loguito)** | Siemens LOGO!Soft Comfort | `.lsc`, `.lld`, `.lma`, `.lnp`, `.mnp`, `.zip` |
+| **[open-cimu](https://github.com/siegzeon0079/open-cimu)** | **CADe_SIMU** | **`.cad`, sin extension, `.zip`** |
+
+---
+
+## Desarrollo y Verificacion
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/pytest -q
+.venv/bin/python3 -m open_cimu --version
+git diff --check
+```
+
+- Prueba paralela del corpus local de muestras: `python scripts/test_samples.py -j 4` (`Samples/` es solo local y esta en `.gitignore` — nunca se suben archivos reales del corpus).
+- [docs/CADESIMU_FORMAT.md](docs/CADESIMU_FORMAT.md) — disposicion del flujo clean-room, tokenizador de registros y catalogo de codigos de tipo.
+- [docs/TODO.md](docs/TODO.md) — hoja de ruta.
+- [docs/design_guidelines.md](docs/design_guidelines.md) — contrato de diseno ISA-101 / IEC bloqueado byte a byte (nunca se edita aqui).
+
+---
+
+## Avisos y Descargos de Responsabilidad
+
+### Marca Registrada y No Afiliacion
+`open-cimu` es un proyecto independiente de codigo abierto desarrollado mediante ingenieria inversa limpia (clean-room). CADe_SIMU es una herramienta de simulacion de esquematicos de terceros; este proyecto no esta afiliado, respaldado ni patrocinado por su autor. Todos los nombres de productos se usan unicamente con fines de identificacion.
+
+### Ingenieria y Seguridad Industrial
+Esta herramienta se proporciona **unicamente para inspeccion offline de solo lectura, documentacion y revision educativa**. **No** debe usarse como base unica para decisiones criticas de seguridad, puesta en marcha o modificacion de sistemas de control industrial en vivo. Verifique siempre la logica en el entorno de ingenieria oficial del fabricante antes de desplegar en hardware fisico.
+
+### Clean-Room y Privacidad
+`open-cimu` esta implementado en Python puro mediante analisis clean-room de estructuras de archivos publicas/de texto claro. Nunca modifica ni reguarda archivos del fabricante, aplica limites de recursos acotados contra archivos hostiles y se ejecuta 100% local con cero telemetria o subidas de archivos.
+
+### Desarrollo Asistido por IA
+Partes de este codigo, documentacion y suite de tests fueron desarrolladas con asistencia de codificacion por IA y revisadas, probadas y verificadas por el mantenedor.
