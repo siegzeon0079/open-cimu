@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-29
+
+### Fixed
+- **Escaped Pyodide Bootstrap + JS Syntax Guard:** Serialized the Pyodide Python bootstrap snippet with `json.dumps(...)` so the generated outer-shell `<script>` has no literal newlines inside string literals, and added a `node --check` regression test for every inline script in the generated `index.html` plus a pure-Python newline guard.
+
 ## [0.9.5] - 2026-12-29
 
 ### Fixed

@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 import os
+import re
+import shutil
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from open_cimu import __version__
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "build_pages.py"
 WHEEL = f"open_cimu-{__version__}-py3-none-any.whl"
+INLINE_SCRIPT_RE = re.compile(
+    r"<script\b(?![^>]*\bsrc=)[^>]*>(?P<body>.*?)</script>",
+    re.DOTALL | re.IGNORECASE,
+)
 
 
 def _build_site(tmp_path: Path) -> tuple[Path, str]:
@@ -90,6 +98,35 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
         assert "html.embedded" in text
         assert "Lint Warnings" not in text
         assert "Lint Info" not in text
+
+
+def test_build_pages_inline_scripts_are_valid_javascript(tmp_path: Path) -> None:
+    out_dir, _ = _build_site(tmp_path)
+    index = (out_dir / "index.html").read_text(encoding="utf-8")
+
+    # Pure-Python guard: the Pyodide bootstrap must be a single escaped JS
+    # string literal, never broken by raw newlines.
+    marker = '"import os, sys, zipfile'
+    assert marker in index
+    assert f"{marker}\n" not in index
+    assert f"{marker}\\n" in index
+
+    scripts = INLINE_SCRIPT_RE.findall(index)
+    assert len(scripts) >= 2
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    for idx, script in enumerate(scripts):
+        script_path = tmp_path / f"inline-script-{idx}.js"
+        script_path.write_text(script, encoding="utf-8")
+        res = subprocess.run(
+            [node, "--check", str(script_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, res.stderr
 
 
 def test_build_pages_wheel_is_valid_stdlib_package(tmp_path: Path) -> None:

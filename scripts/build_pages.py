@@ -280,6 +280,17 @@ def _render_shell(demos_meta: list[dict[str, str]]) -> str:
     version = html_mod.escape(__version__)
     meta_json = json.dumps(demos_meta, ensure_ascii=False).replace("<", "\\u003c")
     wheel_url = f"./wheels/open_cimu-{__version__}-py3-none-any.whl?v={__version__}"
+    py_bootstrap = json.dumps(
+        "import os, sys, zipfile\n"
+        "zipfile.ZipFile('/tmp/open_cimu.whl').extractall('/tmp/pylibs')\n"
+        "sys.path.insert(0, '/tmp/pylibs')\n"
+        "from open_cimu.analysis import analyze_streams\n"
+        "from open_cimu.detector import find_cad_streams\n"
+        "from open_cimu.render_html import render_dossier_html\n"
+        "def _cimu_report(path, display):\n"
+        "    streams = find_cad_streams(path)\n"
+        "    return render_dossier_html(analyze_streams(streams), display)\n"
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -522,15 +533,7 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
       }}).then(function (bytes) {{
         py.FS.writeFile("/tmp/open_cimu.whl", new Uint8Array(bytes));
         return py.runPythonAsync(
-          "import os, sys, zipfile\n" +
-          "zipfile.ZipFile('/tmp/open_cimu.whl').extractall('/tmp/pylibs')\n" +
-          "sys.path.insert(0, '/tmp/pylibs')\n" +
-          "from open_cimu.analysis import analyze_streams\n" +
-          "from open_cimu.detector import find_cad_streams\n" +
-          "from open_cimu.render_html import render_dossier_html\n" +
-          "def _cimu_report(path, display):\n" +
-          "    streams = find_cad_streams(path)\n" +
-          "    return render_dossier_html(analyze_streams(streams), display)\n"
+          {py_bootstrap}
         ).then(function () {{
           return py;
         }});
