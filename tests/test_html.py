@@ -7,6 +7,7 @@ import re
 
 from helpers import build_stream, component, latching_project, plc_pneumatic_project, wire
 
+from open_cimu import __version__
 from open_cimu.analysis import analyze_dossier
 from open_cimu.parser_cad import parse_stream
 from open_cimu.render_html import CSP_META, ES_MESSAGES, render_dossier_html
@@ -35,7 +36,7 @@ def test_dossier_payload_is_parseable_json() -> None:
     )
     assert match
     payload = json.loads(match.group(1))
-    assert payload["version"] == "0.3.0"
+    assert payload["version"] == __version__
     sheet = payload["sheets"][0]
     assert sheet["summary"]["components"] == 5
     assert len(sheet["nets"]) >= 3
@@ -115,7 +116,7 @@ def test_renderer_has_no_analysis_logic() -> None:
     """Thin-presentation contract: render_html must not import solver/xref/lint."""
     import open_cimu.render_html as rh
 
-    banned = ("logic_solver", "plc_xref", "lint", "analysis")
+    banned = ("logic_solver", "plc_xref", "lint", "analysis", "pneumatic_seq")
     with open(rh.__file__, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     for banned_module in banned:

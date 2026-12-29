@@ -19,6 +19,7 @@ from __future__ import annotations
 import html as html_mod
 import json
 
+from open_cimu import __version__
 from open_cimu.model import ProjectDossier
 from open_cimu.render_svg import render_sheet_svg
 
@@ -62,7 +63,7 @@ ES_MESSAGES = _ES_MESSAGES
 def _payload(dossiers: list[ProjectDossier], source_name: str) -> str:
     data = {
         "source": source_name,
-        "version": "0.3.0",
+        "version": __version__,
         "sheets": [d.to_dict() for d in dossiers],
     }
     # JSON-level escape keeps raw "<" out of the <script> data block

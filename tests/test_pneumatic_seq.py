@@ -184,3 +184,59 @@ def test_non_pneumatic_sheet_and_csv_html_export() -> None:
     assert "Pneumatic Sequence of Motion" in html
     assert "Download sequence.csv" in html
     assert "innerHTML" not in html
+
+
+def test_leading_dash_cylinder_tags_normalized() -> None:
+    cyl_a = CadComponent(
+        idx=1,
+        type_code="10501",
+        label="-A",
+        params={
+            "tag": "-A",
+            "valve_type": "bistable_5_2",
+            "extend_solenoid": "ev1",
+            "retract_solenoid": "ev2",
+            "retracted_limit": "a0",
+            "extended_limit": "a1",
+        },
+    )
+    cyl_b = CadComponent(
+        idx=2,
+        type_code="10501",
+        label="-B",
+        params={
+            "tag": "-B",
+            "valve_type": "bistable_5_2",
+            "extend_solenoid": "ev3",
+            "retract_solenoid": "ev4",
+            "retracted_limit": "b0",
+            "extended_limit": "b1",
+        },
+    )
+    dossier = ProjectDossier(
+        components=[cyl_a, cyl_b],
+        plc_io=[
+            PlcIoChannel(terminal="I1", direction="input", field_device="s1", mapped=True),
+            PlcIoChannel(terminal="I2", direction="input", field_device="a0", mapped=True),
+            PlcIoChannel(terminal="I3", direction="input", field_device="a1", mapped=True),
+            PlcIoChannel(terminal="I4", direction="input", field_device="b0", mapped=True),
+            PlcIoChannel(terminal="I5", direction="input", field_device="b1", mapped=True),
+            PlcIoChannel(terminal="Q1", direction="output", field_device="ev1", mapped=True),
+            PlcIoChannel(terminal="Q2", direction="output", field_device="ev2", mapped=True),
+            PlcIoChannel(terminal="Q3", direction="output", field_device="ev3", mapped=True),
+            PlcIoChannel(terminal="Q4", direction="output", field_device="ev4", mapped=True),
+        ],
+        equations=[
+            RungEquation(coil_label="K1", coil_kind="S", expression="I1 AND I2 AND I4", solved=True),
+            RungEquation(coil_label="K1", coil_kind="R", expression="I3 AND I4", solved=True),
+            RungEquation(coil_label="K2", coil_kind="S", expression="I3 AND I4", solved=True),
+            RungEquation(coil_label="K2", coil_kind="R", expression="I2 AND I5", solved=True),
+            RungEquation(coil_label="Q1", coil_kind="=", expression="K1", solved=True),
+            RungEquation(coil_label="Q2", coil_kind="=", expression="K2", solved=True),
+            RungEquation(coil_label="Q3", coil_kind="=", expression="K2", solved=True),
+        ],
+    )
+    seq = extract_pneumatic_sequence(dossier)
+    assert seq.notation == "A+ -> (A-B+)"
+    assert "-A+" not in seq.notation
+    assert "--" not in seq.notation
