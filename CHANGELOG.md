@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-29
+
+### Fixed
+- **Unified Theme/Lang Storage & Active Demo Selection:** Outer Pages shell now shares `cimu-theme` and `cimu-lang` localStorage keys with `dossier.js`, syncs theme/lang to the iframe immediately after wiring and on every `load` event (including cache hits), and pre-selects the first loaded demo in `#demo-select` instead of the disabled placeholder.
+
 ## [0.9.4] - 2026-12-29
 
 ### Added

@@ -268,9 +268,10 @@ DEMOS = [
 
 def _render_shell(demos_meta: list[dict[str, str]]) -> str:
     options = "\n".join(
-        f'<option value="demos/{html_mod.escape(d["file"])}">'
+        f'<option value="demos/{html_mod.escape(d["file"])}"'
+        f'{" selected" if index == 0 else ""}>'
         f'{html_mod.escape(d["label"])} ({html_mod.escape(d["source"])})</option>'
-        for d in demos_meta
+        for index, d in enumerate(demos_meta)
     )
     first_src = f"demos/{demos_meta[0]['file']}"
     # Cache-busting: every demo iframe load carries the package version so a
@@ -368,7 +369,7 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
   <div class="demo-group">
     <label class="shell-label" for="demo-select" data-en="DEMOS" data-es="DEMOS">DEMOS</label>
     <select id="demo-select" class="shell-select" aria-label="Synthetic demo selector">
-      <option value="" selected disabled data-en="Built-in demo\u2026" data-es="Demo integrada\u2026">Built-in demo\u2026</option>
+      <option value="" disabled data-en="Built-in demo\u2026" data-es="Demo integrada\u2026">Built-in demo\u2026</option>
       {options}
     </select>
   </div>
@@ -605,11 +606,11 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
   function setTheme(theme) {{
     var normalized = theme === "dark" ? "dark" : "light";
     root.dataset.theme = normalized;
-    try {{ localStorage.setItem("cimu-shell-theme", normalized); }} catch (e) {{ /* ignore */ }}
+    try {{ localStorage.setItem("cimu-theme", normalized); }} catch (e) {{ /* ignore */ }}
     syncThemeToIframe(normalized);
   }}
   var savedTheme = null;
-  try {{ savedTheme = localStorage.getItem("cimu-shell-theme"); }} catch (e) {{ /* ignore */ }}
+  try {{ savedTheme = localStorage.getItem("cimu-theme"); }} catch (e) {{ /* ignore */ }}
   setTheme(savedTheme === "dark" ? "dark" : "light");
   document.getElementById("theme-toggle").addEventListener("click", function () {{
     setTheme(currentTheme() === "dark" ? "light" : "dark");
@@ -623,15 +624,19 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
     document.documentElement.lang = lang;
     document.getElementById("lang-en").classList.toggle("active", lang === "en");
     document.getElementById("lang-es").classList.toggle("active", lang === "es");
-    try {{ localStorage.setItem("cimu-shell-lang", lang); }} catch (e) {{ /* ignore */ }}
+    try {{ localStorage.setItem("cimu-lang", lang); }} catch (e) {{ /* ignore */ }}
     renderStatus();
     syncLangToIframe(lang);
   }}
   var savedLang = null;
-  try {{ savedLang = localStorage.getItem("cimu-shell-lang"); }} catch (e) {{ /* ignore */ }}
+  try {{ savedLang = localStorage.getItem("cimu-lang"); }} catch (e) {{ /* ignore */ }}
   setLang(savedLang === "es" ? "es" : "en");
   document.getElementById("lang-en").addEventListener("click", function () {{ setLang("en"); }});
   document.getElementById("lang-es").addEventListener("click", function () {{ setLang("es"); }});
+  /* Sync immediately on wiring too, in case the iframe loaded from cache
+     before the load listener was attached. */
+  syncThemeToIframe(currentTheme());
+  syncLangToIframe(lang);
 }})();
 </script>
 </body>
