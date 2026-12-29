@@ -152,6 +152,12 @@ def test_dossier_design_standard_sync_hooks() -> None:
     assert "html.embedded" in html
     assert "open-cimu-theme" in html
     assert "open-cimu-lang" in html
+    assert "open-cimu-layout" in html
+    assert "box-sizing: border-box" in html
+    assert "min-height:67px" not in html
+    assert "compact-shell" in html
+    assert "kpi-grid" in html
+    assert "cimu-layout" in html
     assert ".kpi-error" in html
     assert ".kpi-warning" in html
     assert ".kpi-info" in html

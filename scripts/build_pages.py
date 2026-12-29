@@ -370,6 +370,9 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
     <a class="hdr-link" href="https://github.com/siegzeon0079/open-cimu" target="_blank" rel="noopener noreferrer">GitHub</a>
   </div>
   <div class="hdr-right">
+    <div class="seg" role="group" aria-label="Layout">
+      <button id="layout-classic" class="active" data-en="Classic" data-es="Cl\u00e1sico">Classic</button><button id="layout-compact" data-en="Compact" data-es="Compacto">Compact</button>
+    </div>
     <div class="seg" role="group" aria-label="Language">
       <button id="lang-en" class="active">EN</button><button id="lang-es">ES</button>
     </div>
@@ -441,9 +444,20 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
     }}
   }}
 
+  function currentLayout() {{
+    return document.documentElement.dataset.layout === "compact" ? "compact" : "classic";
+  }}
+
+  function syncLayoutToIframe(layout) {{
+    if (viewer.contentWindow) {{
+      viewer.contentWindow.postMessage({{type: "open-cimu-layout", layout: layout}}, "*");
+    }}
+  }}
+
   viewer.addEventListener("load", function () {{
     syncThemeToIframe(currentTheme());
     syncLangToIframe(lang);
+    syncLayoutToIframe(currentLayout());
   }});
 
   function statusText() {{
@@ -568,7 +582,7 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
       blobUrl = URL.createObjectURL(new Blob([html], {{ type: "text/html" }}));
       currentSrc = blobUrl;
       select.value = "";
-      viewer.src = blobUrl + "?embed=1";
+      viewer.src = blobUrl;
       setStatus("loaded", name);
     }}).catch(function (err) {{
       var message = err && err.message ? String(err.message) : String(err);
@@ -619,6 +633,20 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
     setTheme(currentTheme() === "dark" ? "light" : "dark");
   }});
 
+  function setLayout(layout) {{
+    var normalized = layout === "compact" ? "compact" : "classic";
+    document.documentElement.dataset.layout = normalized;
+    document.getElementById("layout-classic").classList.toggle("active", normalized === "classic");
+    document.getElementById("layout-compact").classList.toggle("active", normalized === "compact");
+    try {{ localStorage.setItem("cimu-layout", normalized); }} catch (e) {{ /* ignore */ }}
+    syncLayoutToIframe(normalized);
+  }}
+  var savedLayout = null;
+  try {{ savedLayout = localStorage.getItem("cimu-layout"); }} catch (e) {{ /* ignore */ }}
+  setLayout(savedLayout === "compact" ? "compact" : "classic");
+  document.getElementById("layout-classic").addEventListener("click", function () {{ setLayout("classic"); }});
+  document.getElementById("layout-compact").addEventListener("click", function () {{ setLayout("compact"); }});
+
   function setLang(newLang) {{
     lang = newLang === "es" ? "es" : "en";
     document.querySelectorAll("[data-en]").forEach(function (node) {{
@@ -640,6 +668,7 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
      before the load listener was attached. */
   syncThemeToIframe(currentTheme());
   syncLangToIframe(lang);
+  syncLayoutToIframe(currentLayout());
 }})();
 </script>
 </body>

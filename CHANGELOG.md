@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-29
+
+### Fixed
+- **Pyodide Blob-URL iframe load:** Local-file dossiers now load the iframe from the raw Blob URL (no `?embed=1` query appended), fixing the blank iframe when Pyodide renders a dropped file client-side.
+
+### Added
+- **Classic | Compact Layout Toggle:** New `Classic | Compact` segmented control in the Pages shell (persisted in `cimu-layout`, synced to the iframe via `open-cimu-layout`), a Compact rail with anchor navigation and Overview KPI grid, and a Classic header/KPI refresh (global `box-sizing: border-box`, natural `67px` header, count-first pills trimmed to core metrics).
+
 ## [0.9.6] - 2026-12-29
 
 ### Fixed
