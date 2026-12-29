@@ -73,8 +73,9 @@
   function svgToCanvas(svgEl, done) {
     var xml = cloneRestoredSvg(svgEl);
     var size = restoredSize(svgEl);
-    var blob = new Blob([xml], {type: "image/svg+xml;charset=utf-8"});
-    var url = URL.createObjectURL(blob);
+    // CSP-safe: the dossier policy blocks blob: URLs under img-src, so embed
+    // the SVG as a data: URL instead (allowed via img-src data:).
+    var url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
     var img = new Image();
     img.onload = function () {
       var scale = 2;  // HiDPI
@@ -87,16 +88,23 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.scale(scale, scale);
       ctx.drawImage(img, 0, 0, size.w, size.h);
-      URL.revokeObjectURL(url);
       done(canvas);
     };
-    img.onerror = function () { URL.revokeObjectURL(url); done(null); };
+    img.onerror = function () { done(null); };
     img.src = url;
   }
-  function saveSvgAsPng(svgEl, filename) {
+  function saveSvgAsPng(svgEl, filename, btn) {
     if (!svgEl) return;
     svgToCanvas(svgEl, function (canvas) {
-      if (!canvas) return;
+      if (!canvas) {
+        if (btn) {
+          btn.textContent = lang === "es" ? "Fallo al guardar" : "Save failed";
+          setTimeout(function () {
+            btn.textContent = lang === "es" ? btn.dataset.es : btn.dataset.en;
+          }, 1200);
+        }
+        return;
+      }
       var a = document.createElement("a");
       a.href = canvas.toDataURL("image/png");
       a.download = filename;
@@ -400,7 +408,7 @@
             btnSave.dataset.en = "Save PNG";
             btnSave.dataset.es = "Guardar PNG";
             btnSave.addEventListener("click", function () {
-              saveSvgAsPng(cloned, "sheet" + (activeIdx + 1) + "_rung" + (idx + 1) + "_" + logicMode + ".png");
+              saveSvgAsPng(cloned, "sheet" + (activeIdx + 1) + "_rung" + (idx + 1) + "_" + logicMode + ".png", btnSave);
             });
             bar.appendChild(btnSave);
             wrapRung.appendChild(bar);
@@ -411,7 +419,7 @@
       }
       saveAllBtn.addEventListener("click", function () {
         var firstSvg = svgList.querySelector("svg");
-        saveSvgAsPng(firstSvg, "sheet" + (activeIdx + 1) + "_rung1_" + logicMode + ".png");
+        saveSvgAsPng(firstSvg, "sheet" + (activeIdx + 1) + "_rung1_" + logicMode + ".png", saveAllBtn);
       });
       btnLad.addEventListener("click", function () { logicMode = "lad"; refreshLogicSvgs(); });
       btnFbd.addEventListener("click", function () { logicMode = "fbd"; refreshLogicSvgs(); });
@@ -753,7 +761,7 @@
       var idx = Number(btn.dataset.saveSheet);
       var card = btn.closest(".sheet-card");
       var svgEl = card ? card.querySelector("svg") : null;
-      saveSvgAsPng(svgEl, "sheet" + (idx + 1) + "_schematic.png");
+      saveSvgAsPng(svgEl, "sheet" + (idx + 1) + "_schematic.png", btn);
     });
   });
   document.querySelectorAll("[data-dl-sheet]").forEach(function (btn) {

@@ -20,9 +20,10 @@ Verified geometry contract (22-file corpus, 4,183 records, 100% exact parse):
 ``bx, by`` are relative offsets from ``(x, y)``; non-wire ``(x2, y2)`` is
 stale drag residue (always ignored); two real files carry stale record bytes
 after the first ``***$$$&&&`` terminator (always split on the FIRST ``$$$`` /
-``&&&``); wire codes carry AC/DC roles (4000 L, 4009 N, 4018 +/signal,
-4019 -, 4001 junction dot). Every parsed record receives a unique sequential
-``idx`` — ``rec_id`` is NOT unique (copy-paste duplicates in 10/22 samples).
+``&&&``); wire codes carry AC/DC/PE roles (4000 L, 4009 N, 4018 +/signal,
+4019 -, 4010 PE, 4001 junction dot). Every parsed record receives a unique
+sequential ``idx`` — ``rec_id`` is NOT unique (copy-paste duplicates in 10/22
+samples).
 """
 
 from __future__ import annotations
@@ -40,28 +41,51 @@ from open_cimu.model import (
 from open_cimu.netlist import extract_netlist
 
 # ---------------------------------------------------------------------------
-# Verified type-code catalog (30 codes, clean-room from corpus analysis)
+# Verified type-code catalog (53 codes, clean-room from corpus analysis)
 # ---------------------------------------------------------------------------
 
 # code -> (family, description)
 TYPE_CATALOG: dict[str, tuple[str, str]] = {
+    "1": ("graphic", "Drawing graphic"),
+    "8": ("annotation", "Text / graphic annotation"),
+    "1000": ("motor", "3-Phase Motor (U1/V1/W1/PE)"),
+    "1001": ("motor", "3-Phase Star-Delta Motor (6-terminal + PE)"),
     "1002": ("motor", "AC Motor (U1/V1)"),
+    "2001": ("contactor", "3-Pole Contactor Main Contacts"),
+    "2006": ("contactor", "1-Pole Main Contact"),
     "3000": ("rail", "L phase rail"),
     "3001": ("rail", "N neutral rail"),
     "3003": ("rail", "Dual AC L/N rail"),
+    "3005": ("rail", "3-Phase Supply Rail (L1/L2/L3/PE)"),
     "3008": ("rail", "+24V power rail"),
     "3009": ("rail", "0V power rail"),
     "3010": ("rail", "Dual DC +/- rail"),
     "4000": ("wire", "AC phase (L) wire"),
     "4001": ("junction", "Junction dot (connection node)"),
     "4009": ("wire", "AC neutral (N) wire"),
+    "4010": ("wire", "Protective earth (PE) wire"),
     "4018": ("wire", "DC positive / signal / ladder wire"),
     "4019": ("wire", "DC negative wire"),
+    "5000": ("protection", "1-Pole Fuse"),
+    "5003": ("protection", "3-Pole Fuse / Disconnector"),
+    "6007": ("protection", "3-Pole Thermal Overload Relay"),
+    "7000": ("contact", "Auxiliary NO Contact"),
+    "7001": ("contact", "Auxiliary NC Contact"),
+    "7004": ("contact", "On-Delay Timer NO Contact"),
+    "7005": ("contact", "On-Delay Timer NC Contact"),
+    "7006": ("contact", "On-Delay Timer Changeover Contact"),
+    "7008": ("contact", "Off-Delay Timer NO Contact"),
+    "7009": ("contact", "Off-Delay Timer NC Contact"),
     "8000": ("input", "Pushbutton NO"),
+    "8001": ("input", "Pushbutton NC"),
     "8004": ("input", "Pushbutton NC"),
     "8008": ("input", "Pushbutton switch"),
     "8012": ("input", "Limit switch"),
+    "8017": ("input", "Thermal Overload NC Contact (95/96)"),
+    "9000": ("output", "Contactor Coil"),
     "9003": ("output", "Solenoid valve coil"),
+    "9004": ("output", "On-Delay Timer Coil"),
+    "9005": ("output", "Off-Delay Timer Coil"),
     "9008": ("output", "Pilot lamp"),
     "10000": ("gate", "AND gate (2-input)"),
     "10010": ("gate", "OR gate (2-input)"),
@@ -77,15 +101,20 @@ TYPE_CATALOG: dict[str, tuple[str, str]] = {
     "10501": ("pneumatic", "Double-acting pneumatic cylinder"),
 }
 
-WIRE_CODES = {"4000", "4009", "4018", "4019"}
+WIRE_CODES = {"4000", "4009", "4010", "4018", "4019"}
 JUNCTION_CODE = "4001"
 CYLINDER_CODES = {"10500", "10501"}
 PLC_CODES = {"10202", "10203"}
 
-# Wire role by type code (AC/DC color semantics, verified counts: 12/118/1788/453)
+# Non-electrical families: mapped graphic / annotation records never raise the
+# unmapped-code lint warning (CIM001) — they are drawing chrome, not devices.
+NON_ELECTRICAL_FAMILIES = frozenset({"graphic", "annotation"})
+
+# Wire role by type code (AC/DC/PE color semantics, verified counts: 12/118/7/1788/453)
 WIRE_ROLES = {
     "4000": "phase",
     "4009": "neutral",
+    "4010": "pe",
     "4018": "signal",
     "4019": "negative",
 }
@@ -406,7 +435,7 @@ def parse_stream(name: str, data: bytes | str) -> ProjectDossier:
         if isinstance(item, CadWire):
             dossier.wires.append(item)
         else:
-            if not item.mapped:
+            if not item.mapped and item.family not in NON_ELECTRICAL_FAMILIES:
                 dossier.findings.append(
                     LintFinding(
                         code="CIM001",
@@ -430,6 +459,7 @@ def parse_stream(name: str, data: bytes | str) -> ProjectDossier:
 
 __all__ = [
     "CYLINDER_CODES",
+    "NON_ELECTRICAL_FAMILIES",
     "PLC_CODES",
     "TYPE_CATALOG",
     "WIRE_ROLES",

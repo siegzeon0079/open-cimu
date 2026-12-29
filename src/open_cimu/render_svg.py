@@ -49,10 +49,31 @@ def _u(v: float) -> float:
 
 
 class _SheetCtx:
+    """Sheet render context with auto-expanded effective geometry.
+
+    ``eff_w``/``eff_h`` start at the declared sheet size and grow to cover any
+    component box or wire endpoint that overflows the sheet (plus a 6-unit
+    right/bottom pad), so overflowing schematics are never cropped in ``Fit``
+    or ``100%`` mode. Content that fits keeps the exact declared geometry.
+    """
+
+    PAD = 6.0  # drawing units added right/below only when content overflows
+
     def __init__(self, dossier: ProjectDossier) -> None:
         self.dossier = dossier
-        self.w = _u(dossier.sheet.width) + 2 * MARGIN
-        self.h = HEADER_H + _u(dossier.sheet.height) + 2 * MARGIN
+        sheet_w, sheet_h = dossier.sheet.width, dossier.sheet.height
+        max_x, max_y = sheet_w, sheet_h
+        for comp in dossier.components:
+            x0, y0, x1, y1 = comp.box()
+            max_x = max(max_x, comp.x, x0, x1)
+            max_y = max(max_y, comp.y, y0, y1)
+        for w in dossier.wires:
+            max_x = max(max_x, w.x, w.x2)
+            max_y = max(max_y, w.y, w.y2)
+        self.eff_w = max_x + (self.PAD if max_x > sheet_w else 0.0)
+        self.eff_h = max_y + (self.PAD if max_y > sheet_h else 0.0)
+        self.w = _u(self.eff_w) + 2 * MARGIN
+        self.h = HEADER_H + _u(self.eff_h) + 2 * MARGIN
         self.body: list[str] = []
 
     def px(self, x: float, y: float) -> tuple[float, float]:
@@ -163,6 +184,25 @@ def _actuator_roller_v(ctx: _SheetCtx, x: float, mid: float) -> None:
     ctx.add(f'<circle cx="{x - 15:.1f}" cy="{mid:.1f}" r="3.5" class="sym" fill="none"/>')
 
 
+def _timer_arc(ctx: _SheetCtx, cx: float, base_y: float, off_delay: bool) -> None:
+    """IEC timer-contact marker: umbrella arc over the movable bars.
+
+    On-delay contacts carry the open arc; off-delay contacts close the arc
+    with a base chord (filled-umbrella look).
+    """
+    ctx.add(
+        f'<path d="M {cx - 7:.1f} {base_y:.1f} A 7 7 0 0 1 {cx + 7:.1f} '
+        f'{base_y:.1f}" class="sym" fill="none"/>'
+    )
+    if off_delay:
+        ctx.add(f'<line x1="{cx - 7:.1f}" y1="{base_y:.1f}" x2="{cx + 7:.1f}" y2="{base_y:.1f}" class="sym"/>')
+
+
+def _pinlbls(comp) -> list[str]:
+    """Stripped terminal-name subfields of the type token (slot 2 onwards)."""
+    return [p.strip() for p in comp.pin_labels]
+
+
 def _fn_box(
     ctx: _SheetCtx,
     x0: float,
@@ -213,10 +253,11 @@ _RAIL_PIN_CLASS = {
     "-": "rail-0v",
     "PE": "rail-pe",
 }
-# Wire AC/DC role classes (applied when the net has no named rail)
+# Wire AC/DC/PE role classes (applied when the net has no named rail)
 _WIRE_ROLE_CLASS = {
     "4000": "wire-l",
     "4009": "wire-n",
+    "4010": "wire-pe",
     "4019": "wire-0v",
 }
 
@@ -438,6 +479,204 @@ def _render_component(ctx: _SheetCtx, comp, plc_pins: dict[int, list] | None = N
         _text(ctx, (body_x0 + body_x1) / 2.0, body_y0 - 5, comp.label, cls="var-lbl")
         return
 
+    # -- IEC 60617 electromechanical / power / annotation glyphs (v0.9.9) ---
+
+    if code in ("1", "8"):
+        # Drawing graphics (1) / text-graphic annotations (8): no electrical
+        # glyph and never a dashed fallback box — empty "0" placeholder
+        # markers render nothing at all, real text renders subtly.
+        lbl = comp.label.strip()
+        if lbl and lbl != "0":
+            _text(ctx, px, py + 4, lbl, cls="pin-lbl", size=10.5, weight=500, anchor="start")
+        return
+
+    if code == "3005":
+        # 3-phase supply bar: L1/L2/L3/PE terminals at dx = 0, 6, 12, 18
+        bar_x0 = ctx.px(comp.x - 12.0, comp.y)[0]
+        bar_x1 = ctx.px(comp.x + 18.0, comp.y)[0]
+        ctx.add(
+            f'<rect x="{bar_x0:.1f}" y="{py - 4:.1f}" width="{bar_x1 - bar_x0:.1f}" '
+            f'height="8" rx="0" class="sym" fill="none"/>'
+        )
+        for dx, name, rcls in (
+            (0.0, "L1", "rail-l"),
+            (6.0, "L2", "rail-l"),
+            (12.0, "L3", "rail-l"),
+            (18.0, "PE", "rail-pe"),
+        ):
+            tx = ctx.px(comp.x + dx, comp.y)[0]
+            ctx.add(f'<circle cx="{tx:.1f}" cy="{py:.1f}" r="2.6" class="{rcls}" fill="currentColor"/>')
+            _text(ctx, tx, py + 14, name, cls=rcls, size=9.5, weight=700)
+        if comp.label:
+            _text(ctx, bar_x0, py - 8, comp.label, cls="var-lbl", size=11.5, anchor="start")
+        return
+
+    if code in ("1000", "1001"):
+        # 3-phase motors: circle + M/3~ with a top terminal row (U1/V1/W1/PE);
+        # star-delta adds a second bottom terminal row (W2/U2/V2).
+        cx, cy = (bx0 + bx1) / 2.0, (by0 + by1) / 2.0
+        r = min(bx1 - bx0, by1 - by0) / 2.0
+        if r < 24.0:
+            cx, cy, r = px, py + 24.0, 48.0
+        ctx.add(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" class="sym" fill="none"/>')
+        _text(ctx, cx, cy + 4, "M", cls="var-lbl", size=13, weight=700)
+        _text(ctx, cx, cy + r / 2.0 + 6, "3~", cls="pin-lbl", size=10, weight=500)
+        names = _pinlbls(comp)
+        for k, dx in enumerate((0.0, 6.0, 12.0, 18.0)):
+            tx = ctx.px(comp.x + dx, comp.y)[0]
+            _pin(ctx, tx, py)
+            if len(names) > 1 + k and names[1 + k]:
+                _text(ctx, tx, py - 8, names[1 + k], cls="pin-lbl", size=9.5, weight=500)
+        if code == "1001":
+            y_low = ctx.px(comp.x, comp.y + 24.0)[1]
+            for k, dx in enumerate((0.0, 6.0, 12.0)):
+                tx = ctx.px(comp.x + dx, comp.y)[0]
+                _pin(ctx, tx, y_low)
+                if len(names) > 4 + k and names[4 + k]:
+                    _text(ctx, tx, y_low + 12, names[4 + k], cls="pin-lbl", size=9.5, weight=500)
+        _text(ctx, cx, by1 + 12, comp.label, cls="var-lbl")
+        return
+
+    if code in ("2001", "5003", "6007"):
+        # 3-pole power devices: poles at dx = 0, 6, 12 with terminal rows at
+        # dy = 0 (top) and dy = by+h (bottom).
+        names = _pinlbls(comp)
+        span = comp.by + comp.h
+        if span < 8.0:
+            span = 12.0
+        y_bot = ctx.px(comp.x, comp.y + span)[1]
+        mid = (py + y_bot) / 2.0
+        xs = [ctx.px(comp.x + 6.0 * k, comp.y)[0] for k in range(3)]
+        for k, sx in enumerate(xs):
+            if code == "2001":
+                _contact_v(ctx, sx, py, y_bot, nc=False)
+            elif code == "5003":
+                ctx.add(f'<line x1="{sx:.1f}" y1="{py:.1f}" x2="{sx:.1f}" y2="{mid - 10:.1f}" class="sym"/>')
+                ctx.add(f'<line x1="{sx:.1f}" y1="{mid + 10:.1f}" x2="{sx:.1f}" y2="{y_bot:.1f}" class="sym"/>')
+                ctx.add(f'<rect x="{sx - 5:.1f}" y="{mid - 10:.1f}" width="10" height="20" rx="0" class="sym" fill="none"/>')
+                ctx.add(f'<line x1="{sx:.1f}" y1="{mid - 10:.1f}" x2="{sx:.1f}" y2="{mid + 10:.1f}" class="sym"/>')
+            else:  # 6007 thermal overload: stepped bimetallic element
+                ctx.add(f'<line x1="{sx:.1f}" y1="{py:.1f}" x2="{sx:.1f}" y2="{mid - 10:.1f}" class="sym"/>')
+                ctx.add(f'<line x1="{sx:.1f}" y1="{mid + 10:.1f}" x2="{sx:.1f}" y2="{y_bot:.1f}" class="sym"/>')
+                ctx.add(f'<rect x="{sx - 5:.1f}" y="{mid - 10:.1f}" width="10" height="20" rx="0" class="sym" fill="none"/>')
+                ctx.add(
+                    f'<path d="M {sx - 5:.1f} {mid - 5:.1f} h 5 v 5 h 5 v 5 h 5" '
+                    f'class="sym" fill="none"/>'
+                )
+            _pin(ctx, sx, py)
+            _pin(ctx, sx, y_bot)
+            if len(names) > 1 + k and names[1 + k]:
+                _text(ctx, sx, py - 6, names[1 + k], cls="pin-lbl", size=9.5, weight=500)
+            if len(names) > 4 + k and names[4 + k]:
+                _text(ctx, sx, y_bot + 12, names[4 + k], cls="pin-lbl", size=9.5, weight=500)
+        if code == "2001":  # dashed mechanical link across the three poles
+            ctx.add(f'<line x1="{xs[0]:.1f}" y1="{mid:.1f}" x2="{xs[2]:.1f}" y2="{mid:.1f}" class="act"/>')
+        _text(ctx, xs[2] + 8, mid + 4, comp.label, cls="var-lbl", anchor="start")
+        return
+
+    if code in ("2006", "5000"):
+        # 1-pole horizontal power devices: pins at (0,0) and (bx+w, 0).
+        names = _pinlbls(comp)
+        x1 = ctx.px(comp.x + comp.bx + comp.w, comp.y)[0]
+        if x1 <= px + 8.0:
+            x1 = px + 48.0
+        mid = (px + x1) / 2.0
+        if code == "2006":
+            _contact(ctx, px, py, x1, nc=False)
+        else:  # IEC fuse: rectangle with the conductor through-line
+            ctx.add(f'<line x1="{px:.1f}" y1="{py:.1f}" x2="{mid - 10:.1f}" y2="{py:.1f}" class="sym"/>')
+            ctx.add(f'<line x1="{mid + 10:.1f}" y1="{py:.1f}" x2="{x1:.1f}" y2="{py:.1f}" class="sym"/>')
+            ctx.add(f'<rect x="{mid - 10:.1f}" y="{py - 6:.1f}" width="20" height="12" rx="0" class="sym" fill="none"/>')
+            ctx.add(f'<line x1="{mid - 10:.1f}" y1="{py:.1f}" x2="{mid + 10:.1f}" y2="{py:.1f}" class="sym"/>')
+        _pin(ctx, px, py)
+        _pin(ctx, x1, py)
+        if len(names) > 1 and names[1]:
+            _text(ctx, px, py + 14, names[1], cls="pin-lbl", size=9.5, weight=500)
+        if len(names) > 2 and names[2]:
+            _text(ctx, x1, py + 14, names[2], cls="pin-lbl", size=9.5, weight=500)
+        _text(ctx, mid, py - 12, comp.label, cls="var-lbl", size=10.5)
+        return
+
+    if code in ("7000", "7001", "7004", "7005", "7006", "7008", "7009", "8001", "8017"):
+        # Auxiliary / timer / pushbutton / overload contacts. Orientation
+        # follows the symbol box: a box reaching right of the anchor is a
+        # horizontal device, anything else is vertical.
+        names = _pinlbls(comp)
+        nc = code in ("7001", "7005", "7009", "8001", "8017") or code == "7006"
+        timer = code in ("7004", "7005", "7006", "7008", "7009")
+        off_delay = code in ("7008", "7009")
+        horizontal = comp.bx + comp.w >= 12.0
+        if horizontal:
+            x1 = ctx.px(comp.x + comp.bx + comp.w, comp.y)[0]
+            if x1 <= px + 8.0:
+                x1 = px + 48.0
+            mid = (px + x1) / 2.0
+            _contact(ctx, px, py, x1, nc=nc)
+            _pin(ctx, px, py)
+            _pin(ctx, x1, py)
+            if timer:
+                _timer_arc(ctx, mid, py - 8, off_delay)
+            if code == "8001":
+                ctx.add(
+                    f'<rect x="{mid - 4:.1f}" y="{py - 15:.1f}" width="8" height="6" '
+                    f'rx="1" class="sym" fill="none"/>'
+                )
+                ctx.add(f'<line x1="{mid:.1f}" y1="{py - 9:.1f}" x2="{mid:.1f}" y2="{py - 3:.1f}" class="act"/>')
+                ctx.add(f'<line x1="{mid:.1f}" y1="{py - 19:.1f}" x2="{mid:.1f}" y2="{py - 29:.1f}" class="sym"/>')
+            if code == "8017":
+                ctx.add(f'<rect x="{mid - 2:.1f}" y="{py - 9:.1f}" width="9" height="5" rx="0" class="sym" fill="none"/>')
+            if len(names) > 1 and names[1]:
+                _text(ctx, px - 4, py + 14, names[1], cls="pin-lbl", size=9.5, anchor="end", weight=500)
+            if len(names) > 2 and names[2]:
+                _text(ctx, x1 + 4, py + 14, names[2], cls="pin-lbl", size=9.5, anchor="start", weight=500)
+            _text(ctx, mid, py - 20 if code == "8001" else py - 12, comp.label, cls="var-lbl", size=10.5)
+        else:
+            y_bot = ctx.px(comp.x, comp.y + comp.by + comp.h)[1]
+            if y_bot <= py + 8.0:
+                y_bot = py + 48.0
+            mid = (py + y_bot) / 2.0
+            _contact_v(ctx, px, py, y_bot, nc=nc)
+            _pin(ctx, px, py)
+            _pin(ctx, px, y_bot)
+            if timer:
+                _timer_arc(ctx, px, mid - 11, off_delay)
+            if code == "8001":
+                _actuator_pushbutton_v(ctx, px, mid)
+            if code == "8017":  # thermal overload marker on the movable bar
+                ctx.add(f'<rect x="{px - 2:.1f}" y="{mid - 8:.1f}" width="9" height="5" rx="0" class="sym" fill="none"/>')
+            if len(names) > 1 and names[1]:
+                _text(ctx, px + 5, py + 3, names[1], cls="pin-lbl", size=9.5, anchor="start", weight=500)
+            if len(names) > 2 and names[2]:
+                _text(ctx, px + 5, y_bot - 4, names[2], cls="pin-lbl", size=9.5, anchor="start", weight=500)
+            _text(ctx, px + 14, mid + 4, comp.label, cls="var-lbl", anchor="start")
+        return
+
+    if code in ("9000", "9004", "9005"):
+        # IEC rectangular coil box (A1/A2); timer coils add the X-box (TON,
+        # 9004) / filled-box (TOF, 9005) marker inside.
+        names = _pinlbls(comp)
+        y_bot = ctx.px(comp.x, comp.y + comp.by + comp.h)[1]
+        if y_bot <= py + 8.0:
+            y_bot = py + 48.0
+        mid = (py + y_bot) / 2.0
+        ctx.add(f'<rect x="{px - 10:.1f}" y="{mid - 9:.1f}" width="20" height="18" rx="0" class="sym" fill="none"/>')
+        ctx.add(f'<line x1="{px:.1f}" y1="{py:.1f}" x2="{px:.1f}" y2="{mid - 9:.1f}" class="sym"/>')
+        ctx.add(f'<line x1="{px:.1f}" y1="{mid + 9:.1f}" x2="{px:.1f}" y2="{y_bot:.1f}" class="sym"/>')
+        if code == "9004":
+            ctx.add(f'<rect x="{px - 5:.1f}" y="{mid - 5:.1f}" width="10" height="10" rx="0" class="sym" fill="none"/>')
+            ctx.add(f'<line x1="{px - 5:.1f}" y1="{mid - 5:.1f}" x2="{px + 5:.1f}" y2="{mid + 5:.1f}" class="sym"/>')
+            ctx.add(f'<line x1="{px - 5:.1f}" y1="{mid + 5:.1f}" x2="{px + 5:.1f}" y2="{mid - 5:.1f}" class="sym"/>')
+        elif code == "9005":
+            ctx.add(f'<rect x="{px - 5:.1f}" y="{mid - 5:.1f}" width="10" height="10" rx="0" class="pin-dot"/>')
+        if len(names) > 1 and names[1]:
+            _text(ctx, px - 13, py + 3, names[1], cls="pin-lbl", size=9.5, anchor="end", weight=500)
+        if len(names) > 2 and names[2]:
+            _text(ctx, px - 13, y_bot - 4, names[2], cls="pin-lbl", size=9.5, anchor="end", weight=500)
+        _text(ctx, px + 14, mid + 4, comp.label, cls="var-lbl", anchor="start")
+        _pin(ctx, px, py)
+        _pin(ctx, px, y_bot)
+        return
+
     # Graceful fallback: clean labeled bounding box
     ctx.add(
         f'<rect x="{bx0:.1f}" y="{by0:.1f}" width="{bx1 - bx0:.1f}" height="{by1 - by0:.1f}" '
@@ -476,8 +715,8 @@ def render_sheet_svg(dossier: ProjectDossier, embed: bool = False, title: str = 
     ctx.add("</g>")
 
     ctx.add(
-        f'<rect x="{MARGIN:.1f}" y="{HEADER_H + MARGIN:.1f}" width="{_u(dossier.sheet.width):.1f}" '
-        f'height="{_u(dossier.sheet.height):.1f}" class="sheet-frame"/>'
+        f'<rect x="{MARGIN:.1f}" y="{HEADER_H + MARGIN:.1f}" width="{_u(ctx.eff_w):.1f}" '
+        f'height="{_u(ctx.eff_h):.1f}" class="sheet-frame"/>'
     )
 
     net_classes = _net_classes(dossier)
@@ -507,6 +746,7 @@ def render_sheet_svg(dossier: ProjectDossier, embed: bool = False, title: str = 
         "   .wire-l{stroke:var(--rail-l);stroke-width:1.6;fill:none}\n"
         "   .wire-n{stroke:var(--rail-n);stroke-width:1.6;fill:none}\n"
         "   .wire-0v{stroke:var(--rail-0v);stroke-width:1.6;fill:none}\n"
+        "   .wire-pe{stroke:var(--rail-pe);stroke-width:1.6;fill:none;stroke-dasharray:5 3}\n"
         "   .junction{fill:var(--svg-wire)}\n"
         "   .plc-pin{fill:var(--svg-box-hdr);stroke:var(--svg-box-stroke);stroke-width:1}\n"
         "   .rail-24v{stroke:var(--rail-24v);fill:var(--rail-24v);color:var(--rail-24v)}\n"

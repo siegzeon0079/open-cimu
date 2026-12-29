@@ -208,3 +208,23 @@ def test_dossier_schematic_canvas_parity() -> None:
     assert '<g class="svg-hdr">' in html
     # zero innerHTML stays a hard contract
     assert "innerHTML" not in html
+
+
+def test_dossier_svg_to_canvas_uses_csp_safe_data_url() -> None:
+    """v0.9.9: PNG export feeds the SVG as a data: URL, not a blob: URL.
+
+    The dossier CSP allows ``img-src data:`` only, so a blob:-backed
+    ``Image`` silently fails and Save/Copy PNG die. ``svgToCanvas`` must
+    inline the serialized SVG via ``encodeURIComponent`` and never call
+    ``URL.createObjectURL``.
+    """
+    dossier = _analyzed(latching_project())
+    html = render_dossier_html([dossier], "latch.cad")
+    match = re.search(r"function svgToCanvas\(.*?\n  \}", html, re.DOTALL)
+    assert match, "svgToCanvas not found in the inline JS"
+    body = match.group(0)
+    assert 'data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml)' in body
+    assert "createObjectURL" not in body
+    assert "revokeObjectURL" not in body
+    # Save PNG failure surfaces on the clicked button (EN/ES) instead of silence
+    assert "Save failed" in html and "Fallo al guardar" in html
