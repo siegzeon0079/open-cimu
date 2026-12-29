@@ -72,6 +72,14 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
     assert "URL.createObjectURL" in index
     assert "URL.revokeObjectURL" in index
     assert 'new Blob([html], { type: "text/html" })' in index
+    assert "viewer.src = blobUrl;" in index
+    assert 'blobUrl + "?embed=1"' not in index
+    # Classic | Compact layout toggle shares the dossier storage key and syncs
+    # the iframe through the same postMessage channel as theme/lang.
+    assert '"cimu-layout"' in index
+    assert "open-cimu-layout" in index
+    assert 'id="layout-classic"' in index
+    assert 'id="layout-compact"' in index
     # Lazy Pyodide loader + versioned local wheel URL.
     assert "https://cdn.jsdelivr.net/pyodide/v0.27.3/full/pyodide.js" in index
     assert f"./wheels/{WHEEL}?v={__version__}" in index

@@ -89,7 +89,8 @@
               .replace("{d3}", d[2] || "");
   }
 
-  // KPI pills (values update from the ACTIVE sheet; sheet count is project-wide)
+  // KPI metadata: the full 14-metric set drives the Compact Overview grid;
+  // the Classic header shows a trimmed, count-first subset.
   var kpiMap = [
     ["records", "Records", "Registros"], ["components", "Components", "Componentes"],
     ["wires", "Wires", "Cables"], ["nets", "Nets", "Nets"],
@@ -104,31 +105,45 @@
     ["total_warning", "Warnings", "Avisos", "kpi-warning", "\u25b2"],
     ["total_info", "Info", "Info", "kpi-info", "\u25c6"]
   ];
+  var classicKpiKeys = [
+    "components", "nets", "coils_solved", "plc_io", "bom_groups", "seq_steps",
+    "total_error", "total_warning", "total_info"
+  ];
   var kpis = document.getElementById("kpis");
-  kpiMap.forEach(function (k) {
-    var pill = el("span", "kpi");
-    if (k[3]) {
-      pill.dataset.sevClass = k[3];
-      pill.appendChild(el("span", "kpi-icon", k[4]));
+  function kpiMeta(key) {
+    if (key === "plc_io") return ["plc_io", "PLC I/O", "E/S PLC"];
+    for (var i = 0; i < kpiMap.length; i++) {
+      if (kpiMap[i][0] === key) return kpiMap[i];
     }
-    var lbl = el("span", "kpi-lbl", k[1]);
-    lbl.dataset.en = k[1]; lbl.dataset.es = k[2];
-    pill.appendChild(lbl);
+    return null;
+  }
+  function buildHeaderPill(meta) {
+    var pill = el("span", "kpi");
+    if (meta[3]) {
+      pill.dataset.sevClass = meta[3];
+      pill.appendChild(el("span", "kpi-icon", meta[4]));
+    }
     var val = el("span", "kpi-val", 0);
-    val.dataset.kpi = k[0];
+    val.dataset.kpi = meta[0];
     pill.appendChild(val);
-    kpis.appendChild(pill);
+    var lbl = el("span", "kpi-lbl", meta[1]);
+    lbl.dataset.en = meta[1]; lbl.dataset.es = meta[2];
+    pill.appendChild(lbl);
+    return pill;
+  }
+  classicKpiKeys.forEach(function (key) {
+    var meta = kpiMeta(key);
+    if (meta) kpis.appendChild(buildHeaderPill(meta));
   });
   if (multiSheet) {
-    var totalPill = el("span", "kpi");
-    var lbl = el("span", "kpi-lbl", "Sheets");
-    lbl.dataset.en = "Sheets"; lbl.dataset.es = "Hojas";
-    totalPill.appendChild(lbl);
-    totalPill.appendChild(el("span", "kpi-val", payload.sheets.length));
-    kpis.appendChild(totalPill);
+    var sheetsPill = el("span", "kpi");
+    sheetsPill.appendChild(el("span", "kpi-val", payload.sheets.length));
+    var sheetsLbl = el("span", "kpi-lbl", "Sheets");
+    sheetsLbl.dataset.en = "Sheets"; sheetsLbl.dataset.es = "Hojas";
+    sheetsPill.appendChild(sheetsLbl);
+    kpis.appendChild(sheetsPill);
   }
-  function updateKpis() {
-    var sh = sheet();
+  function kpiValueFactory(sh) {
     var summary = sh.summary || {};
     var seqSteps = (sh.pneumatic_sequence && sh.pneumatic_sequence.steps)
       ? sh.pneumatic_sequence.steps.length
@@ -141,15 +156,21 @@
         ? summary.xref
         : (sh.xref || []).length,
       seq_steps: seqSteps,
+      plc_io: (summary.plc_inputs_mapped || 0) + (summary.plc_outputs_mapped || 0),
       total_error: (summary.findings_error || 0) + (summary.lint_error || 0),
       total_warning: (summary.findings_warning || 0) + (summary.lint_warning || 0),
       total_info: (summary.findings_info || 0) + (summary.lint_info || 0)
     };
+    return function (key) {
+      if (Object.prototype.hasOwnProperty.call(derived, key)) return derived[key];
+      return summary[key] !== undefined ? summary[key] : 0;
+    };
+  }
+  function updateKpis() {
+    var valueFor = kpiValueFactory(sheet());
     kpis.querySelectorAll("[data-kpi]").forEach(function (node) {
       var key = node.dataset.kpi;
-      var value = Object.prototype.hasOwnProperty.call(derived, key)
-        ? derived[key]
-        : (summary[key] !== undefined ? summary[key] : 0);
+      var value = valueFor(key);
       node.textContent = value;
       var pill = node.parentElement;
       if (pill && key === "seq_steps") {
@@ -628,6 +649,8 @@
     });
     updateTabLabels();
     localizeLintMessages();
+    updateCompactKpis();
+    updateCompactSections();
   }
   sheetSelect.addEventListener("change", function () {
     switchSheet(Number(sheetSelect.value));
@@ -657,6 +680,105 @@
     if (panel) panel.classList.add("active");
     schematicsWrap.style.display = activeTab === "schematics" ? "" : "none";
   });
+
+  // Classic | Compact layout shell (pure DOM construction)
+  var compactShell = document.getElementById("compact-shell");
+  var compactRail = el("nav", "compact-rail");
+  compactRail.setAttribute("aria-label", "Compact navigation");
+  var compactTitle = el("div", "compact-title", payload.source);
+  var compactSub = el("div", "compact-sub");
+  compactRail.appendChild(compactTitle);
+  compactRail.appendChild(compactSub);
+  var compactNav = el("div", "compact-nav");
+  [
+    ["compact-overview", "Overview", "Resumen"],
+    ["compact-schematics", "Schematics", "Esquemas"],
+    ["compact-components", "Components (BOM)", "Componentes (BOM)"],
+    ["compact-netlist", "Netlist / Wires", "Netlist / Cables"],
+    ["compact-plcio", "PLC I/O", "E/S del PLC"],
+    ["compact-lint", "Lint", "Diagnostico"],
+    ["compact-export", "Export", "Exportar"]
+  ].forEach(function (a) {
+    var link = el("a", "compact-link", a[1]);
+    link.href = "#" + a[0];
+    link.dataset.en = a[1];
+    link.dataset.es = a[2];
+    compactNav.appendChild(link);
+  });
+  compactRail.appendChild(compactNav);
+  var compactMain = el("div", "compact-main");
+  var compactSections = {};
+  function addCompactSection(id, en, es) {
+    var sec = el("section", "compact-section");
+    sec.id = id;
+    var head = el("h2", "compact-sec-head", en);
+    head.dataset.en = en;
+    head.dataset.es = es;
+    sec.appendChild(head);
+    var body = el("div", "compact-sec-body");
+    sec.appendChild(body);
+    compactMain.appendChild(sec);
+    compactSections[id] = body;
+  }
+  addCompactSection("compact-overview", "Overview", "Resumen");
+  var kpiGrid = el("div", "kpi-grid");
+  kpiMap.forEach(function (k) {
+    var card = el("div", "kpi-card");
+    var lbl = el("span", "kpi-card-lbl", k[1]);
+    lbl.dataset.en = k[1];
+    lbl.dataset.es = k[2];
+    card.appendChild(lbl);
+    var val = el("span", "kpi-card-val", 0);
+    val.dataset.kpi = k[0];
+    card.appendChild(val);
+    kpiGrid.appendChild(card);
+  });
+  compactSections["compact-overview"].appendChild(kpiGrid);
+  addCompactSection("compact-schematics", "Schematics", "Esquemas");
+  addCompactSection("compact-components", "Components (BOM)", "Componentes (BOM)");
+  addCompactSection("compact-netlist", "Netlist / Wires", "Netlist / Cables");
+  addCompactSection("compact-plcio", "PLC I/O", "E/S del PLC");
+  addCompactSection("compact-lint", "Lint", "Diagnostico");
+  addCompactSection("compact-export", "Export", "Exportar");
+  compactShell.appendChild(compactRail);
+  compactShell.appendChild(compactMain);
+  function updateCompactHead() {
+    compactTitle.textContent = payload.source;
+    var count = payload.sheets.length;
+    if (lang === "es") {
+      compactSub.textContent = "Dossier ISA-101 \u00b7 CADe_SIMU \u00b7 "
+        + count + (count === 1 ? " hoja" : " hojas");
+    } else {
+      compactSub.textContent = "ISA-101 Dossier \u00b7 CADe_SIMU \u00b7 "
+        + count + (count === 1 ? " sheet" : " sheets");
+    }
+  }
+  function updateCompactKpis() {
+    var valueFor = kpiValueFactory(sheet());
+    kpiGrid.querySelectorAll("[data-kpi]").forEach(function (node) {
+      node.textContent = valueFor(node.dataset.kpi);
+    });
+  }
+  function updateCompactSections() {
+    ["components", "netlist", "plcio", "lint", "export"].forEach(function (tid) {
+      compactSections["compact-" + tid].replaceChildren(renderers[tid]());
+    });
+  }
+  function setLayout(layout) {
+    var normalized = layout === "compact" ? "compact" : "classic";
+    document.documentElement.dataset.layout = normalized;
+    try { localStorage.setItem("cimu-layout", normalized); } catch (e) { /* private mode */ }
+    if (normalized === "compact") {
+      compactSections["compact-schematics"].appendChild(schematicsWrap);
+      schematicsWrap.style.display = "";
+    } else {
+      var main = document.querySelector("body > main");
+      if (main) main.insertBefore(schematicsWrap, main.firstChild);
+      schematicsWrap.style.display = activeTab === "schematics" ? "" : "none";
+    }
+    updateCompactKpis();
+    updateCompactSections();
+  }
 
   // Theme toggle
   var root = document.documentElement;
@@ -694,6 +816,7 @@
     document.getElementById("lang-es").classList.toggle("active", lang === "es");
     buildSheetOptions();
     updateSubtitle();
+    updateCompactHead();
     updateTabLabels();
     localizeLintMessages();
     try { localStorage.setItem("cimu-lang", lang); } catch (e) { /* private mode */ }
@@ -704,6 +827,10 @@
   document.getElementById("lang-en").addEventListener("click", function () { setLang("en"); });
   document.getElementById("lang-es").addEventListener("click", function () { setLang("es"); });
 
+  var savedLayout = null;
+  try { savedLayout = localStorage.getItem("cimu-layout"); } catch (e) { /* private mode */ }
+  setLayout(savedLayout === "compact" ? "compact" : "classic");
+
   // Sync theme/language/export from outer GitHub Pages shell
   window.addEventListener("message", function (ev) {
     var msg = ev && ev.data;
@@ -712,6 +839,9 @@
       setTheme(msg.theme);
     } else if (msg.type === "open-cimu-lang" && (msg.lang === "en" || msg.lang === "es")) {
       setLang(msg.lang);
+    } else if (msg.type === "open-cimu-layout"
+        && (msg.layout === "classic" || msg.layout === "compact")) {
+      setLayout(msg.layout);
     } else if (msg.type === "open-cimu-export" && typeof msg.format === "string") {
       exportFormat(msg.format);
     }

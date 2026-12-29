@@ -130,7 +130,7 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
     ).replace("<", "\\u003c")
 
     return f"""<!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-layout="classic">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -164,6 +164,7 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
   <div id="logic-svg-store" style="display:none">{logic_store_html}</div>
   {panels_html}
 </main>
+<div class="compact-shell" id="compact-shell"></div>
 <footer data-en="open-cimu - clean-room CADe_SIMU inspector (MIT). Not affiliated with the CADe_SIMU author. Read-only offline inspection only." data-es="open-cimu - inspector clean-room de CADe_SIMU (MIT). Sin afiliacion con el autor de CADe_SIMU. Solo inspeccion offline de lectura.">open-cimu - clean-room CADe_SIMU inspector (MIT). Not affiliated with the CADe_SIMU author. Read-only offline inspection only.</footer>
 <script type="application/json" id="cimu-data">{_payload(dossiers, source_name)}</script>
 <script type="application/json" id="cimu-plcopen">{plcopen_payload}</script>
