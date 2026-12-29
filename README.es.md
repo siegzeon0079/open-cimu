@@ -4,7 +4,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 [English](README.md) | Español
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.9.5-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.5)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.9.6-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.6)
 [![CI](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml/badge.svg)](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml)
 [![Pages](https://github.com/siegzeon0079/open-cimu/actions/workflows/pages.yml/badge.svg)](https://siegzeon0079.github.io/open-cimu/)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
@@ -38,7 +38,7 @@ Demo en vivo (dossiers sintéticos): <https://siegzeon0079.github.io/open-cimu/>
 
 ## Matriz de Formatos Soportados
 
-| Formato | Extension | Descripción | Estado `v0.9.5` |
+| Formato | Extension | Descripción | Estado `v0.9.6` |
 | :--- | :--- | :--- | :--- |
 | **Esquematico CADe_SIMU** | `.cad` | Flujo cp1252 de una linea `CADe_SIMU*` | Componentes, cables, nets, SVG y dossier completos |
 | **Esquematico CADe_SIMU** | *(ninguna)* | Flujo sin extension (detectado por magia) | Componentes, cables, nets, SVG y dossier completos |
@@ -50,7 +50,7 @@ Demo en vivo (dossiers sintéticos): <https://siegzeon0079.github.io/open-cimu/>
 
 ### CLI Local
 ```bash
-open-cimu --version                    # open-cimu 0.9.5
+open-cimu --version                    # open-cimu 0.9.6
 open-cimu inspect ruta/proyecto.cad    # resumen legible (o archivo sin extension / .zip)
 open-cimu inspect ruta/proyecto --json
 open-cimu report ruta/proyecto.cad -o dossier.html --json-out project.json --csv-out bom.csv
