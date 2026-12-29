@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
+### Added
+- **C3.2 — PLCopen TC6 0201 XML Export (`plcopen_xml.py`):** Pure stdlib serializer (imports only `model`, `xml.etree.ElementTree`, and `datetime`) exporting single- and multi-sheet projects as well-formed PLCopen TC6 0201 XML with `fileHeader`, `contentHeader`/`coordinateInfo`, per-sheet `<pou>` definitions, `BOOL` and `TON` `localVars` (with normalized `%IX`/`%QX` addresses for mapped PLC I/O), ST body round-trip fidelity, unsolved-rung documentation notes, and `Config0`/`Res0`/`MainTask` instances.
+- **Export, CLI & HTML Dossier:** Re-exported `export_plcopen_xml` from `export.py`, added `--plcopen-out <path>` on `open-cimu report`, and added a `Download plcopen.xml` / `Descargar plcopen.xml` button in the Export tab backed by a script-safe JSON-embedded XML payload (zero `innerHTML`).
+
+### Changed
+- Version bumped to `0.9.0`; `README.md`, `README.es.md`, and `docs/TODO.md` synced for C3.2.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added

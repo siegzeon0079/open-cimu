@@ -16,6 +16,7 @@ import io
 import json
 
 from open_cimu.model import ProjectDossier
+from open_cimu.plcopen_xml import export_plcopen_xml
 
 BOM_CSV_HEADER = (
     "rec_id", "type_code", "label", "family", "description",
@@ -244,6 +245,7 @@ __all__ = [
     "export_csv",
     "export_json",
     "export_plc_io_csv",
+    "export_plcopen_xml",
     "export_sequence_csv",
     "export_st",
     "export_xref_csv",

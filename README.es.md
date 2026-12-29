@@ -4,7 +4,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 [English](README.md) | Español
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.8.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.8.0)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.9.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.0)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencias](https://img.shields.io/badge/dependencias-cero%20(stdlib)-16A34A)](#descripción-y-características-principales)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0F172A)](LICENSE)
@@ -26,6 +26,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 - **Tabla de Referencia Cruzada de Etiquetas (C2.2):** Indice puro `etiqueta -> nets -> componentes conectados` (`label_xref.py`) que agrupa reles/contactos multi-instancia sin distinguir mayusculas con ordenacion determinista, tarjeta filtrable DOM puro en `E/S del PLC`, conteo `xref labels` y exportacion `xref.csv` neutralizada contra formulas.
 - **Agrupación BOM por Código de Tipo (C2.3):** Módulo puro `bom.py` que agrupa componentes por `type_code` con familia, descripción, cantidad, sin etiqueta y etiquetas únicas ordenadas (ordenado por `(-count, type_code)`), mostrado en la tarjeta `Resumen BOM por tipo` al inicio de la pestaña BOM y exportable mediante `bom_grouped.csv` neutralizado contra fórmulas.
 - **Generación SVG IEC 61131-3 LAD/FBD (C3.1):** El módulo puro `logic_svg.py` convierte ecuaciones resueltas en SVGs LAD y FBD válidos en XML y con soporte de tema (franja de encabezado de `44px`, barras de contacto al ras, arcos `<path>` de bobina, cajas ISA-101 para `TON`/puertas, burbujas `<circle>` de inversión, sin puertas de 1 entrada redundantes), con selector `LAD | FBD` en la tarjeta de ecuaciones de `E/S del PLC`.
+- **Exportación XML PLCopen TC6 0201 (C3.2):** El módulo puro `plcopen_xml.py` exporta rungs resueltos como XML PLCopen TC6 0201 válido con `localVars` `BOOL`/`TON` (direcciones `%IX`/`%QX` para E/S PLC mapeadas), cuerpo ST con comentarios de ida y vuelta, notas para rungs sin resolver, opción CLI `--plcopen-out` y botón `Descargar plcopen.xml` en Exportar.
 - **Dossier HTML Interactivo ISA-101.01:** Diseno de 6 pestañas (`Esquemas`, `Componentes (BOM)`, `Netlist / Cables`, `E/S del PLC` + paneles de ecuaciones Booleanas/ST, Secuencia de Movimiento Neumatica y Referencia cruzada, `Diagnostico`, `Exportar` incl. `bom_grouped.csv`, `xref.csv` y `sequence.csv`), selector de hoja localizado para proyectos ZIP multihoja (cambia todas las pestañas y los KPIs del encabezado), prefijos de net entre hojas (`S1:+24V`, ...), tema Claro/Oscuro, selector `EN | ES` con mensajes de lint localizados, cabecera meta CSP restrictiva y neutralizacion de inyeccion de formulas CSV en cada exportacion (los CSV multihoja agregan columna `sheet`; los listados ST reciben encabezados por hoja).
 - **Seguridad y Proteccion:** Limites de recursos acotados (`limits.py`) contra bombas zip y conteos de registros desbocados, defensa contra rupturas de script en payloads JSON, neutralizacion de formulas CSV (`csv_safe_cell()`) e inspeccion local 100% de solo lectura.
 
@@ -33,7 +34,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 ## Matriz de Formatos Soportados
 
-| Formato | Extension | Descripción | Estado `v0.8.0` |
+| Formato | Extension | Descripción | Estado `v0.9.0` |
 | :--- | :--- | :--- | :--- |
 | **Esquematico CADe_SIMU** | `.cad` | Flujo cp1252 de una linea `CADe_SIMU*` | Componentes, cables, nets, SVG y dossier completos |
 | **Esquematico CADe_SIMU** | *(ninguna)* | Flujo sin extension (detectado por magia) | Componentes, cables, nets, SVG y dossier completos |
@@ -45,7 +46,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para esquematicos y p
 
 ### CLI Local
 ```bash
-open-cimu --version                    # open-cimu 0.8.0
+open-cimu --version                    # open-cimu 0.9.0
 open-cimu inspect ruta/proyecto.cad    # resumen legible (o archivo sin extension / .zip)
 open-cimu inspect ruta/proyecto --json
 open-cimu report ruta/proyecto.cad -o dossier.html --json-out project.json --csv-out bom.csv

@@ -21,7 +21,7 @@
 
 - [x] C3.1 — IEC 61131-3 LAD/FBD SVG lowering of the ladder subset into the shared
       sibling visualizer contract (`docs/design_guidelines.md` Section 3).
-- [ ] C3.2 — PLCopen XML export sketch for the supported ladder subset.
+- [x] C3.2 — PLCopen XML export sketch for the supported ladder subset.
 - [ ] C3.3 — Optional interactive client-side simulation (browser-only, Pyodide).
 
 ## Standing Rules

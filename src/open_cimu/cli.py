@@ -15,7 +15,7 @@ from pathlib import Path
 from open_cimu import __version__
 from open_cimu.analysis import analyze_streams
 from open_cimu.detector import find_cad_streams
-from open_cimu.export import export_bundle_json, export_csv, export_xref_csv
+from open_cimu.export import export_bundle_json, export_csv, export_plcopen_xml, export_xref_csv
 from open_cimu.limits import LimitExceededError
 from open_cimu.render_html import render_dossier_html
 
@@ -43,6 +43,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_report.add_argument("--json-out", help="optional project JSON export path")
     p_report.add_argument("--csv-out", help="optional BOM CSV export path")
     p_report.add_argument("--xref-csv", help="optional label cross-reference CSV export path")
+    p_report.add_argument("--plcopen-out", help="optional PLCopen TC6 0201 XML export path")
     return parser
 
 
@@ -134,6 +135,15 @@ def main(argv: list[str] | None = None) -> int:
             xref_path = Path(args.xref_csv)
             xref_path.write_text(export_xref_csv(dossiers), encoding="utf-8")
             print(f"wrote {xref_path}")
+        if args.plcopen_out:
+            plcopen_path = Path(args.plcopen_out)
+            plcopen_text = export_plcopen_xml(
+                dossiers,
+                project_name=Path(args.path).stem or "open_cimu_export",
+                product_version=__version__,
+            )
+            plcopen_path.write_text(plcopen_text, encoding="utf-8")
+            print(f"wrote {plcopen_path}")
         return 0
 
     parser.error(f"unknown command: {args.command}")
