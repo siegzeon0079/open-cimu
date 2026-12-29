@@ -5,9 +5,13 @@ Pure-Python offline inspector & ISA-101.01 visualizer for CADe_SIMU schematics a
 English | [Español](README.es.md)
 
 [![Version](https://img.shields.io/badge/version-v0.9.0-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.0)
+[![CI](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml/badge.svg)](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml)
+[![Pages](https://github.com/siegzeon0079/open-cimu/actions/workflows/pages.yml/badge.svg)](https://siegzeon0079.github.io/open-cimu/)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-16A34A)](#overview--key-features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0F172A)](LICENSE)
+
+Live demo (synthetic English-only dossiers): <https://siegzeon0079.github.io/open-cimu/>
 
 ---
 
