@@ -144,3 +144,17 @@ def test_renderer_has_no_analysis_logic() -> None:
         assert not any(
             banned_module in line and "import" in line for line in lines
         ), banned_module
+
+
+def test_dossier_design_standard_sync_hooks() -> None:
+    dossier = _analyzed(plc_pneumatic_project())
+    html = render_dossier_html([dossier], "pp.cad")
+    assert "html.embedded" in html
+    assert "open-cimu-theme" in html
+    assert "open-cimu-lang" in html
+    assert ".kpi-error" in html
+    assert ".kpi-warning" in html
+    assert ".kpi-info" in html
+    assert "Lint Warnings" not in html
+    assert "Lint Info" not in html
+    assert "innerHTML" not in html
