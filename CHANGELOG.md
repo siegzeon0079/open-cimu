@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
+### Added
+- **C3.1 — IEC 61131-3 LAD/FBD SVG Lowering (`logic_svg.py`):** Pure presentation module (imports only `model` and stdlib) with a safe recursive-descent Boolean/ST parser (zero `eval()`) and `render_rung_lad_svg()`, `render_rung_fbd_svg()`, and `render_logic_svgs()`. Emits XML-valid, theme-aware SVGs with baked-in `44px` header strip, `LAD`/`FBD` pill, `MIN_LAD_WIDTH = 760`, `wide-svg` class above `1600px`, flush zero-gap contact bars, curved Bezier `<path>` coil arcs, ISA-101 slate `TON` boxes, FBD `<circle>` inversion bubbles, no redundant 1-input gates, and single-body `=`/`S`/`R` assignment boxes.
+- **HTML Dossier LAD/FBD Toggle:** Added compact `LAD | FBD` segmented toggle inside the `Boolean / ST Rung Equations` card in the `PLC I/O` tab, rendering pre-baked SVG views per sheet with pure DOM cloning (zero `innerHTML`).
+
+### Changed
+- Version bumped to `0.8.0`; `README.md`, `README.es.md`, and `docs/TODO.md` synced for C3.1.
+
 ## [0.7.0] - 2026-12-29
 
 ### Added

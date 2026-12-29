@@ -106,7 +106,7 @@ def test_multisheet_html_sheet_selector_present() -> None:
     html = render_dossier_html(dossiers, "bundle.zip")
     assert 'id="sheet-select"' in html
     assert "Hoja " in html  # localized ES option prefix
-    assert html.count("<svg") == 2  # every sheet SVG embedded
+    assert html.count('<div class="sheet-body"><svg') == 2  # every sheet SVG embedded
     assert html.count('data-sheet-index="0"') == 1
     assert html.count('data-sheet-index="1"') == 1
     assert 'style="display:none"' in html  # inactive sheet hidden initially
@@ -119,7 +119,7 @@ def test_single_sheet_html_hides_selector() -> None:
     # selector element exists in markup but is hidden for single-sheet projects
     assert 'id="sheet-select"' in html
     assert "sheetSelect.hidden = !multiSheet" in html
-    assert html.count("<svg") == 1
+    assert html.count('<div class="sheet-body"><svg') == 1
     assert "multiSheet = payload.sheets.length > 1" in html
 
 
@@ -216,7 +216,7 @@ def test_cli_report_multisheet_zip(tmp_path, capsys) -> None:
     assert capsys.readouterr().out.count("wrote") == 3
     html = out_html.read_text(encoding="utf-8")
     assert 'id="sheet-select"' in html
-    assert html.count("<svg") == 2
+    assert html.count('<div class="sheet-body"><svg') == 2
     data = json.loads(out_json.read_text(encoding="utf-8"))
     assert len(data["sheets"]) == 2
     rows = list(csv.reader(io.StringIO(out_csv.read_text(encoding="utf-8"))))
@@ -242,7 +242,7 @@ def test_sheet_selector_visibility_matches_sheet_count() -> None:
     for count in (1, 2, 3):
         dossiers = [_single() for _ in range(count)]
         html = render_dossier_html(dossiers, "bundle.zip")
-        assert html.count("<svg") == count
+        assert html.count('<div class="sheet-body"><svg') == count
         # selector always in markup; visibility is driven by sheet count
         assert "sheetSelect.hidden = !multiSheet" in html
         if count > 1:
