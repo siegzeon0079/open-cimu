@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 from open_cimu import __version__
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "build_pages.py"
+WHEEL = f"open_cimu-{__version__}-py3-none-any.whl"
 
 
-def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
+def _build_site(tmp_path: Path) -> tuple[Path, str]:
     out_dir = tmp_path / "site"
     res = subprocess.run(
         [sys.executable, str(SCRIPT), "--out", str(out_dir)],
@@ -19,7 +22,12 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
         text=True,
         check=True,
     )
-    assert "built 4 files" in res.stdout
+    return out_dir, res.stdout
+
+
+def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
+    out_dir, stdout = _build_site(tmp_path)
+    assert "built 5 files" in stdout
 
     assert (out_dir / ".nojekyll").exists()
     index = (out_dir / "index.html").read_text(encoding="utf-8")
@@ -30,13 +38,34 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
     assert "Samples/" not in index
     assert "/home/" not in index
     assert "innerHTML" not in index
+    assert "srcdoc" not in index
     assert 'data-theme="light"' in index
+    # Cache-busting on the first iframe load and on every demo switch.
     assert "?embed=1" in index
+    assert f"?embed=1&v={__version__}" in index
+    assert '?embed=1&v=" + VERSION' in index
     assert "open-cimu-theme" in index
     assert "open-cimu-lang" in index
     assert "open-cimu-export" in index
     assert 'id="export-select"' in index
     assert "postMessage" in index
+    # Blob-URL iframe rendering (never iframe.srcdoc).
+    assert "URL.createObjectURL" in index
+    assert "URL.revokeObjectURL" in index
+    assert 'new Blob([html], { type: "text/html" })' in index
+    # Lazy Pyodide loader + versioned local wheel URL.
+    assert "https://cdn.jsdelivr.net/pyodide/v0.27.3/full/pyodide.js" in index
+    assert f"./wheels/{WHEEL}?v={__version__}" in index
+    assert "find_cad_streams" in index
+    assert "analyze_streams" in index
+    # Interactive drop zone: no restrictive accept= that would hide
+    # extensionless CADe_SIMU files in Linux/Windows file pickers.
+    assert 'id="drop-zone"' in index
+    assert '<input id="file-input" type="file" hidden>' in index
+    assert "accept=" not in index
+    assert (
+        "Drop a .cad, extensionless CADe_SIMU*, or .zip archive here, or click to select" in index
+    )
 
     for name in ("demo_latch_logo.html", "demo_two_cylinder_ab.html"):
         demo_path = out_dir / "demos" / name
@@ -50,3 +79,36 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
         assert "html.embedded" in text
         assert "Lint Warnings" not in text
         assert "Lint Info" not in text
+
+
+def test_build_pages_wheel_is_valid_stdlib_package(tmp_path: Path) -> None:
+    out_dir, _ = _build_site(tmp_path)
+    wheel_path = out_dir / "wheels" / WHEEL
+    assert wheel_path.exists()
+
+    dist_info = f"open_cimu-{__version__}.dist-info"
+    with zipfile.ZipFile(wheel_path) as zf:
+        names = set(zf.namelist())
+        assert zf.testzip() is None
+        assert "open_cimu/__init__.py" in names
+        assert "open_cimu/assets/dossier.css" in names
+        assert "open_cimu/assets/dossier.js" in names
+        assert f"{dist_info}/WHEEL" in names
+        assert f"{dist_info}/METADATA" in names
+        assert f"{dist_info}/RECORD" in names
+        assert "open_cimu/render_html.py" in names
+        # RECORD must cover exactly the packaged members.
+        record = zf.read(f"{dist_info}/RECORD").decode("utf-8")
+        rows = {line.split(",")[0] for line in record.splitlines() if line}
+        assert rows == names
+
+    # The wheel must import cleanly straight from the zip (zipimport path).
+    env = {**os.environ, "PYTHONPATH": str(wheel_path)}
+    res = subprocess.run(
+        [sys.executable, "-c", "import open_cimu; print(open_cimu.__version__)"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
+    )
+    assert res.stdout.strip() == __version__

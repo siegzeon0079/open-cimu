@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-29
+
+### Added
+- **Cache-Busting + Lazy Pyodide Local-File Drop Zone:** Versioned `?embed=1&v=<version>` cache-busting on the first iframe load and every demo switch; a pure-stdlib `build_wheel()` step packaging `open_cimu` (`.py` modules + dossier CSS/JS assets + valid `dist-info` `METADATA`/`WHEEL`/`RECORD`) into `site/wheels/open_cimu-<version>-py3-none-any.whl` with zero external build tools; and an interactive Row 2 drop zone (`.cad`, extensionless `CADe_SIMU*`, `.zip` — no restrictive `accept=` that would hide extensionless files in file pickers) that lazily loads Pyodide from the CDN only when a file is dropped or selected, unpacks the local wheel into the in-browser filesystem, runs `find_cad_streams` → `analyze_streams` → `render_dossier_html` fully client-side, and renders the dossier via a Blob-URL iframe (`URL.createObjectURL`, previous Blob revoked on reload, zero `srcdoc`) with inline EN/ES status messages.
+
+### Changed
+- Version bumped to `0.9.4`.
+
 ## [0.9.3] - 2026-12-29
 
 ### Fixed

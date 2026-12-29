@@ -2,16 +2,25 @@
 
 Pure stdlib only: generates two synthetic CADe_SIMU streams in memory, runs them
 through the normal open-cimu analysis + HTML dossier pipeline, and writes a
-self-contained ISA-101 shell (`index.html`, `.nojekyll`, and `demos/*.html`).
+self-contained ISA-101 shell (`index.html`, `.nojekyll`, `demos/*.html`, and a
+`wheels/open_cimu-<version>-py3-none-any.whl` packaged with stdlib `zipfile`
+alone). The shell embeds a lazy client-side Pyodide drop zone: the CDN runtime
+is fetched only when a user actually drops or selects a local `.cad` /
+extensionless `CADe_SIMU*` / `.zip` file, which is then parsed fully in the
+browser (the local wheel is unpacked into the Pyodide FS) and rendered into the
+viewer through a Blob-URL iframe — zero CDN requests on initial page load.
 Never reads local sample corpora.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import html as html_mod
 import json
 import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -264,16 +273,19 @@ def _render_shell(demos_meta: list[dict[str, str]]) -> str:
         for d in demos_meta
     )
     first_src = f"demos/{demos_meta[0]['file']}"
-    first_embed_src = f"{first_src}?embed=1"
+    # Cache-busting: every demo iframe load carries the package version so a
+    # new release can never be served from a stale browser/proxy cache.
+    first_embed_src = f"{first_src}?embed=1&v={__version__}"
     version = html_mod.escape(__version__)
     meta_json = json.dumps(demos_meta, ensure_ascii=False).replace("<", "\\u003c")
+    wheel_url = f"./wheels/open_cimu-{__version__}-py3-none-any.whl?v={__version__}"
 
     return f"""<!DOCTYPE html>
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self'; img-src data:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net; frame-src 'self' blob:; img-src data:;">
 <title>open-cimu v{version} — Offline CADe_SIMU Inspector</title>
 <style>
 :root, [data-theme="light"] {{
@@ -324,9 +336,14 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
 .shell-select:hover {{ border-color:#2563EB; }}
 .shell-select:focus-visible {{ outline:2px solid #2563EB; }}
 .shell-select:disabled {{ opacity:0.45; cursor:default; }}
-.util-note {{ flex:1; min-width:240px; font-size:12px; color:var(--ink-secondary);
+.drop-zone {{ flex:1; min-width:240px; font-size:12px; font-weight:600; color:var(--ink-secondary);
   border:1px dashed var(--border); border-radius:4px; background:var(--bg-elevated);
-  padding:4px 12px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+  padding:6px 12px; text-align:center; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; cursor:pointer; }}
+.drop-zone:hover {{ border-color:#2563EB; color:var(--ink-primary); }}
+.drop-zone:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
+.drop-zone.dragover {{ border-color:#2563EB; color:var(--ink-primary); background:#EFF6FF; }}
+[data-theme="dark"] .drop-zone.dragover {{ background:#172554; }}
 .shell-select-export:not(:disabled) {{ background-color:#2563EB; border-color:#2563EB; color:#FFFFFF; }}
 .shell-select-export:not(:disabled):hover {{ background-color:#1D4ED8; border-color:#1D4ED8; }}
 .shell-select-export option {{ background-color:var(--bg-elevated); color:var(--ink-primary); }}
@@ -351,10 +368,12 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
   <div class="demo-group">
     <label class="shell-label" for="demo-select" data-en="DEMOS" data-es="DEMOS">DEMOS</label>
     <select id="demo-select" class="shell-select" aria-label="Synthetic demo selector">
+      <option value="" selected disabled data-en="Built-in demo\u2026" data-es="Demo integrada\u2026">Built-in demo\u2026</option>
       {options}
     </select>
   </div>
-  <span class="util-note" data-en="Pre-rendered synthetic CADe_SIMU dossiers. Run the CLI locally to inspect your own files." data-es="Dossiers sinteticos de CADe_SIMU pre-generados. Ejecute la CLI localmente para inspeccionar sus propios archivos.">Pre-rendered synthetic CADe_SIMU dossiers. Run the CLI locally to inspect your own files.</span>
+  <label class="drop-zone" id="drop-zone" for="file-input" tabindex="0" role="button" aria-label="Local CADe_SIMU file drop zone">Drop a .cad, extensionless CADe_SIMU*, or .zip archive here, or click to select</label>
+  <input id="file-input" type="file" hidden>
   <select id="export-select" class="shell-select shell-select-export" aria-label="Export artifacts">
     <option value="" selected disabled data-en="Export\u2026" data-es="Exportar\u2026">Export…</option>
     <option value="dossier.html">dossier.html</option>
@@ -369,7 +388,7 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
     <option value="standalone" data-en="Open standalone" data-es="Abrir aparte">Open standalone</option>
   </select>
 </div>
-<iframe id="viewer" class="viewer" src="{html_mod.escape(first_embed_src)}" title="open-cimu synthetic demo dossier"></iframe>
+<iframe id="viewer" class="viewer" src="{first_embed_src}" title="open-cimu synthetic demo dossier"></iframe>
 <script type="application/json" id="demo-meta">{meta_json}</script>
 <script>
 (function () {{
@@ -377,9 +396,22 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
   var select = document.getElementById("demo-select");
   var exportSelect = document.getElementById("export-select");
   var viewer = document.getElementById("viewer");
-  var currentSrc = "{html_mod.escape(first_src)}";
+  var dropZone = document.getElementById("drop-zone");
+  var fileInput = document.getElementById("file-input");
+  var VERSION = "{version}";
+  var WHEEL_URL = "{wheel_url}";
+  var PYODIDE_JS = "https://cdn.jsdelivr.net/pyodide/v0.27.3/full/pyodide.js";
+  var PYODIDE_INDEX = PYODIDE_JS.slice(0, PYODIDE_JS.lastIndexOf("/") + 1);
+  var IDLE_EN = "Drop a .cad, extensionless CADe_SIMU*, or .zip archive here, or click to select";
+  var IDLE_ES = "Suelta un archivo .cad, CADe_SIMU* sin extensi\u00f3n o .zip " +
+                "aqu\u00ed, o haz clic para seleccionar";
+  var currentSrc = "{first_src}";
   var root = document.documentElement;
   var lang = "en";
+  var statusKind = "idle";
+  var statusDetail = "";
+  var runtimePromise = null;
+  var blobUrl = null;
 
   function currentTheme() {{
     return root.dataset.theme === "dark" ? "dark" : "light";
@@ -402,10 +434,49 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
     syncLangToIframe(lang);
   }});
 
+  function statusText() {{
+    if (statusKind === "loading") {{
+      return lang === "es" ? "Cargando el runtime de Python\u2026" : "Loading Python runtime\u2026";
+    }}
+    if (statusKind === "parsing") {{
+      return (lang === "es" ? "Analizando " : "Parsing ") + statusDetail + "\u2026";
+    }}
+    if (statusKind === "loaded") {{
+      return (lang === "es" ? "Cargado " : "Loaded ") + statusDetail;
+    }}
+    if (statusKind === "error") {{
+      return statusDetail;
+    }}
+    return lang === "es" ? IDLE_ES : IDLE_EN;
+  }}
+
+  function renderStatus() {{
+    dropZone.textContent = statusText();
+  }}
+
+  function setStatus(kind, detail) {{
+    statusKind = kind;
+    statusDetail = detail || "";
+    renderStatus();
+  }}
+
+  function revokeBlob() {{
+    if (blobUrl) {{
+      URL.revokeObjectURL(blobUrl);
+      blobUrl = null;
+    }}
+  }}
+
+  function showDemo(src) {{
+    revokeBlob();
+    currentSrc = src;
+    viewer.src = src + "?embed=1&v=" + VERSION;
+  }}
+
   select.addEventListener("change", function () {{
     if (!select.value) return;
-    currentSrc = select.value;
-    viewer.src = select.value + "?embed=1";
+    setStatus("idle");
+    showDemo(select.value);
   }});
 
   exportSelect.addEventListener("change", function () {{
@@ -420,6 +491,116 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
       viewer.contentWindow.postMessage({{type: "open-cimu-export", format: fmt}}, "*");
     }}
   }});
+
+  /* Lazy Pyodide loader: zero CDN requests until a file is actually dropped.
+     The bundled wheel is fetched from this same site and unpacked into /tmp on
+     the Pyodide filesystem — pure stdlib, no external build tools or index. */
+  function loadRuntime() {{
+    if (runtimePromise) return runtimePromise;
+    runtimePromise = new Promise(function (resolve, reject) {{
+      var script = document.createElement("script");
+      script.src = PYODIDE_JS;
+      script.async = true;
+      script.onload = function () {{
+        if (typeof window.loadPyodide !== "function") {{
+          reject(new Error("Pyodide loader not found in the CDN response"));
+          return;
+        }}
+        window.loadPyodide({{ indexURL: PYODIDE_INDEX }}).then(resolve, reject);
+      }};
+      script.onerror = function () {{
+        reject(new Error("Could not load the Python runtime from the CDN"));
+      }};
+      document.head.appendChild(script);
+    }}).then(function (py) {{
+      return fetch(WHEEL_URL).then(function (resp) {{
+        if (!resp.ok) {{
+          throw new Error("Could not fetch the bundled open-cimu wheel (HTTP " + resp.status + ")");
+        }}
+        return resp.arrayBuffer();
+      }}).then(function (bytes) {{
+        py.FS.writeFile("/tmp/open_cimu.whl", new Uint8Array(bytes));
+        return py.runPythonAsync(
+          "import os, sys, zipfile\n" +
+          "zipfile.ZipFile('/tmp/open_cimu.whl').extractall('/tmp/pylibs')\n" +
+          "sys.path.insert(0, '/tmp/pylibs')\n" +
+          "from open_cimu.analysis import analyze_streams\n" +
+          "from open_cimu.detector import find_cad_streams\n" +
+          "from open_cimu.render_html import render_dossier_html\n" +
+          "def _cimu_report(path, display):\n" +
+          "    streams = find_cad_streams(path)\n" +
+          "    return render_dossier_html(analyze_streams(streams), display)\n"
+        ).then(function () {{
+          return py;
+        }});
+      }});
+    }});
+    runtimePromise.catch(function () {{
+      runtimePromise = null;  /* a later drop may retry the runtime load */
+    }});
+    return runtimePromise;
+  }}
+
+  function baseName(name) {{
+    var text = String(name);
+    var cut = Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\\\"));
+    var base = cut === -1 ? text : text.slice(cut + 1);
+    return base || "upload.cad";
+  }}
+
+  function handleFile(file) {{
+    var name = baseName(file.name);
+    setStatus(runtimePromise ? "parsing" : "loading", name);
+    loadRuntime().then(function (py) {{
+      setStatus("parsing", name);
+      return file.arrayBuffer().then(function (bytes) {{
+        py.FS.writeFile("/tmp/" + name, new Uint8Array(bytes));
+        py.globals.set("_cimu_path", "/tmp/" + name);
+        py.globals.set("_cimu_display", name);
+        return py.runPython("_cimu_report(_cimu_path, _cimu_display)");
+      }});
+    }}).then(function (html) {{
+      revokeBlob();
+      blobUrl = URL.createObjectURL(new Blob([html], {{ type: "text/html" }}));
+      currentSrc = blobUrl;
+      select.value = "";
+      viewer.src = blobUrl + "?embed=1";
+      setStatus("loaded", name);
+    }}).catch(function (err) {{
+      var message = err && err.message ? String(err.message) : String(err);
+      setStatus("error", message);
+    }});
+  }}
+
+  ["dragenter", "dragover"].forEach(function (type) {{
+    dropZone.addEventListener(type, function (e) {{
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    }});
+  }});
+  ["dragleave", "drop"].forEach(function (type) {{
+    dropZone.addEventListener(type, function (e) {{
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+    }});
+  }});
+  dropZone.addEventListener("drop", function (e) {{
+    var files = e.dataTransfer && e.dataTransfer.files;
+    if (files && files.length) handleFile(files[0]);
+  }});
+  dropZone.addEventListener("keydown", function (e) {{
+    if (e.key === "Enter" || e.key === " ") {{
+      e.preventDefault();
+      fileInput.click();
+    }}
+  }});
+  fileInput.addEventListener("change", function () {{
+    if (fileInput.files && fileInput.files.length) handleFile(fileInput.files[0]);
+    fileInput.value = "";  /* re-selecting the same file must re-trigger */
+  }});
+  /* Never let a missed drop navigate the whole page away to the file. */
+  window.addEventListener("dragover", function (e) {{ e.preventDefault(); }}, true);
+  window.addEventListener("drop", function (e) {{ e.preventDefault(); }}, true);
 
   function setTheme(theme) {{
     var normalized = theme === "dark" ? "dark" : "light";
@@ -443,6 +624,7 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
     document.getElementById("lang-en").classList.toggle("active", lang === "en");
     document.getElementById("lang-es").classList.toggle("active", lang === "es");
     try {{ localStorage.setItem("cimu-shell-lang", lang); }} catch (e) {{ /* ignore */ }}
+    renderStatus();
     syncLangToIframe(lang);
   }}
   var savedLang = null;
@@ -457,8 +639,66 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
 """
 
 
+def build_wheel(out_dir: Path) -> Path:
+    """Build `wheels/open_cimu-<version>-py3-none-any.whl` with stdlib only.
+
+    Packages ``src/open_cimu/**/*.py`` (plus ``assets/*.css`` / ``assets/*.js``)
+    and a valid ``*.dist-info`` (``METADATA``, ``WHEEL``, ``RECORD`` with
+    SHA-256 digests). Zero external build tools are required, so CI and local
+    runs always succeed; the wheel is what the lazy Pyodide drop zone unpacks
+    into its in-browser filesystem.
+    """
+    dist = f"open_cimu-{__version__}"
+    wheels_dir = out_dir / "wheels"
+    wheels_dir.mkdir(parents=True, exist_ok=True)
+    wheel_path = wheels_dir / f"{dist}-py3-none-any.whl"
+
+    package_root = SRC / "open_cimu"
+    entries: list[tuple[str, bytes]] = []
+    for p in sorted(package_root.rglob("*.py")):
+        if "__pycache__" in p.parts:
+            continue
+        entries.append((f"open_cimu/{p.relative_to(package_root).as_posix()}", p.read_bytes()))
+    for pattern in ("*.css", "*.js"):
+        for p in sorted((package_root / "assets").glob(pattern)):
+            entries.append((f"open_cimu/assets/{p.name}", p.read_bytes()))
+
+    metadata = (
+        "Metadata-Version: 2.1\n"
+        "Name: open-cimu\n"
+        f"Version: {__version__}\n"
+        "Summary: Pure-Python offline inspector & ISA-101 visualizer for "
+        "CADe_SIMU (.cad / extensionless) schematics and PLC projects\n"
+        "License: MIT\n"
+        "Requires-Python: >=3.11\n"
+    )
+    wheel_meta = (
+        "Wheel-Version: 1.0\n"
+        "Generator: open-cimu (scripts/build_pages.py)\n"
+        "Root-Is-Purelib: true\n"
+        "Tag: py3-none-any\n"
+    )
+    entries.append((f"{dist}.dist-info/METADATA", metadata.encode("utf-8")))
+    entries.append((f"{dist}.dist-info/WHEEL", wheel_meta.encode("utf-8")))
+
+    record_rows = []
+    for arcname, data in entries:
+        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=")
+        record_rows.append(f"{arcname},sha256={digest.decode('ascii')},{len(data)}")
+    record_rows.append(f"{dist}.dist-info/RECORD,,")
+    entries.append((f"{dist}.dist-info/RECORD", ("\n".join(record_rows) + "\n").encode("utf-8")))
+
+    with zipfile.ZipFile(wheel_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for arcname, data in entries:
+            info = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, data)
+    return wheel_path
+
+
 def build_site(out_dir: Path) -> list[Path]:
-    """Generate `.nojekyll`, `index.html`, and synthetic demo dossiers in `out_dir`."""
+    """Generate `.nojekyll`, demo dossiers, `index.html`, and the wheel."""
     demos_dir = out_dir / "demos"
     demos_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
@@ -480,6 +720,8 @@ def build_site(out_dir: Path) -> list[Path]:
     index_path = out_dir / "index.html"
     index_path.write_text(_render_shell(demos_meta), encoding="utf-8")
     written.append(index_path)
+
+    written.append(build_wheel(out_dir))
     return written
 
 
