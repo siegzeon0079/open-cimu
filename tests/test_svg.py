@@ -40,6 +40,25 @@ def test_svg_contains_header_banner_and_sheet_frame() -> None:
     assert "CADe_SIMU" in svg
 
 
+def test_svg_header_banner_wrapped_in_svg_hdr_group() -> None:
+    _, svg = _svg([component(1, "10050", label="K1")])
+    assert '<g class="svg-hdr">' in svg
+    root = ET.fromstring(svg)
+    ns = "{http://www.w3.org/2000/svg}"
+    groups = [g for g in root.iter(ns + "g") if g.get("class") == "svg-hdr"]
+    assert len(groups) == 1  # exactly one header group per sheet
+    hdr = groups[0]
+    classes = {c.get("class") for c in hdr.iter()}
+    assert "hdr-band" in classes  # 44px title strip
+    assert "hdr-pill" in classes  # CADe_SIMU pill
+    assert "hdr-div" in classes  # bottom divider line
+    assert "CADe_SIMU" in [t.text for t in hdr.iter(ns + "text")]
+    # sheet frame stays OUTSIDE the croppable header group
+    frame = [r for r in root.iter(ns + "rect") if r.get("class") == "sheet-frame"]
+    assert len(frame) == 1
+    assert frame[0].get("y") == "60.0"  # HEADER_H(44) + MARGIN(16)
+
+
 def test_svg_wires_junctions_and_rail_colors() -> None:
     records = [
         component(1, "3008", label="-X", extra="#########", x=20, y=10),

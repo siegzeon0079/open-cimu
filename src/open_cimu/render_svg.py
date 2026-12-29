@@ -452,6 +452,10 @@ def render_sheet_svg(dossier: ProjectDossier, embed: bool = False, title: str = 
     ctx = _SheetCtx(dossier)
     title = title or dossier.sheet.titleblock.get("title", "") or dossier.source
 
+    # 44px title banner: wrapped in <g class="svg-hdr"> so the inline dossier
+    # can hide/crop it (the sheet-head strip already carries title + pills)
+    # while standalone exports and PNG/SVG saves restore it from the group.
+    ctx.add('<g class="svg-hdr">')
     ctx.add(f'<rect x="0" y="0" width="{ctx.w:.1f}" height="{HEADER_H:.1f}" class="hdr-band"/>')
     _text(
         ctx,
@@ -469,6 +473,7 @@ def render_sheet_svg(dossier: ProjectDossier, embed: bool = False, title: str = 
     )
     _text(ctx, ctx.w - 45, HEADER_H / 2 + 4, "CADe_SIMU", cls="hdr-pill-txt", size=10, weight=700)
     ctx.add(f'<line x1="0" y1="{HEADER_H:.1f}" x2="{ctx.w:.1f}" y2="{HEADER_H:.1f}" class="hdr-div"/>')
+    ctx.add("</g>")
 
     ctx.add(
         f'<rect x="{MARGIN:.1f}" y="{HEADER_H + MARGIN:.1f}" width="{_u(dossier.sheet.width):.1f}" '

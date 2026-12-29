@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-29
+
+### Fixed
+- **Edge-to-Edge Schematic Canvas Parity:** Schematic cards now render the SVG flush with the card edges (`.sheet-body` padding removed, `--svg-bg` background, `width:100%` Fit mode) eliminating the dead right-side space on wide sheets; the redundant inner `.sheet-frame` stroke is suppressed inline so only the card's single outer border shows (standalone exported SVGs keep their frame stroke).
+- **Duplicate Header Banner Crop:** The 44px in-SVG title strip (now wrapped in a dedicated `<g class="svg-hdr">`) is hidden and cropped from the inline dossier view — the `.sheet-head` strip already carries the title, `Sheet N/M`, and size pills — with the original geometry preserved on `data-orig-viewbox`/`data-orig-height` so PNG/SVG exports restore the full banner. Raw SVG `width`/`height` attributes are unchanged.
+
+### Added
+- **Schematic Toolbar Parity:** Each schematic card header gains a `Fit | 100%` (`Ajustar | 100%`) zoom toggle (natural-scale mode with horizontal scroll), `Copy PNG` (2× HiDPI `canvas.toBlob` → clipboard with EN/ES `Copied`/`Copy failed` feedback), and `Download SVG` (restored standalone SVG via the shared `cloneRestoredSvg` helper), alongside the existing `Save PNG`; `saveSvgAsPng` was refactored onto the same restore path. Zero `innerHTML`, pure DOM construction.
+
+### Changed
+- Version bumped to `0.9.8`.
+
 ## [0.9.7] - 2026-12-29
 
 ### Fixed
