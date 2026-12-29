@@ -47,6 +47,17 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
     assert "open-cimu-theme" in index
     assert "open-cimu-lang" in index
     assert "open-cimu-export" in index
+    # Outer shell shares localStorage keys with dossier.js.
+    assert '"cimu-theme"' in index
+    assert '"cimu-lang"' in index
+    assert "cimu-shell-theme" not in index
+    assert "cimu-shell-lang" not in index
+    # First loaded demo is pre-selected; disabled placeholder is not.
+    demo_select = index.split('id="demo-select"', 1)[1].split("</select>", 1)[0]
+    assert '<option value="" disabled' in demo_select
+    assert "selected disabled" not in demo_select
+    assert demo_select.count(" selected") == 1
+    assert '<option value="demos/demo_latch_logo.html" selected>' in demo_select
     assert 'id="export-select"' in index
     assert "postMessage" in index
     # Blob-URL iframe rendering (never iframe.srcdoc).

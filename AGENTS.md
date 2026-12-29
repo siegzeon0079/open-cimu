@@ -55,5 +55,5 @@ Optional local corpus check (never commit results or samples):
 ```
 
 Expected corpus baseline (22 local samples): `22/22 ok`, `198/198` coils solved,
-`129` mapped PLC inputs, `64` mapped PLC outputs, `138` cylinder links, `0`
+`129` mapped PLC inputs, `64` mapped PLC outputs, `136` cylinder links, `0`
 false-positive `logic_input_unwired_on_plc`.
