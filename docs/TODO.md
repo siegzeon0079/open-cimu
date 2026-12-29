@@ -12,7 +12,7 @@
 
 ## v0.2.x (C2 — Analysis)
 
-- [ ] C2.1 — Lint rules: floating pins, shorted coils, rails without loads,
+- [x] C2.1 — Lint rules: floating pins, shorted coils, rails without loads,
       duplicate labels, address collisions.
 - [ ] C2.2 — Cross-reference table (label -> nets -> connected components).
 - [ ] C2.3 — BOM grouping by type code with aggregate counts and tag lists.

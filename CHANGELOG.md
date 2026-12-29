@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
+### Added
+- **C2.1 — Structural Lint Rules (5 new rules, 12 total):** Five independent declarative rules appended to `LINT_RULES`, each a small read-only function over `LintContext`:
+  - `floating_pin` (warning): component pins wired to nothing or to a net with no other component — PLC modules are skipped (spare I/O terminals are normal) and rails are deferred to `rail_without_load`. Net ids are 0-indexed (`0` is a valid net), so the check tests `None`/pin-count, never falsiness.
+  - `shorted_coil` (error): coils and loads with both terminals on the same net (direct short) OR solved rungs whose Boolean expression is the constant `TRUE` (unconditional rail-to-coil connection), deduplicated per coil.
+  - `rail_without_load` (info): power rails whose nets carry no load — nothing but other rails or PLC-module power-supply terminals (`P1`/`P2`/`L1`/`N`/`PE`/`L+`/`M`/`1M`/`1L`); PLC I/O relay/signal terminals still count as loads.
+  - `duplicate_label` (warning): two or more uniquely-tagged components (field devices, timers, PLC modules, cylinders, motor) sharing one tag — contacts, coils, rails, and FBD gates are intentionally excluded.
+  - `address_collision` (error): multiple field devices wired onto one PLC I/O terminal net, multiple PLC modules claiming the same wired terminal address, and coils illegally driving PLC input terminals — deduplicated per `(reason, key)`.
+- **LintContext read-only helpers:** `net_by_id()` (0-based net index -> `CadNet`) and `pin_to_net()` (`(component idx, pin name)` -> net index), plus module-level family constants `RAIL_CODES`, `COIL_AND_LOAD_CODES`, `FIELD_DEVICE_CODES`, and `UNIQUE_TAG_CODES`.
+- **Structural baseline on the 22-file local corpus:** 8 `floating_pin`, 0 `shorted_coil`, 6 `rail_without_load`, 1 `duplicate_label`, 0 `address_collision` — with the solver/lint/cross-reference gates unchanged (198/198 coils solved, 0 `logic_input_unwired_on_plc`).
+
+### Changed
+- Version bumped to `0.5.0`; README/README.es updated to the 12-rule lint engine.
+
 ## [0.4.1] - 2026-12-29
 
 ### Fixed
