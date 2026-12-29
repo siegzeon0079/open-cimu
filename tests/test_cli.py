@@ -33,7 +33,7 @@ def test_version_prints_and_exits_zero(capsys) -> None:
     with pytest.raises(SystemExit) as excinfo:
         main(["--version"])
     assert excinfo.value.code == 0
-    assert capsys.readouterr().out.strip() == "open-cimu 0.9.9"
+    assert capsys.readouterr().out.strip() == "open-cimu 0.9.10"
 
 
 def test_inspect_human_summary(cad_file, capsys) -> None:
