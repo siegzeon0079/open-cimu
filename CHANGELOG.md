@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-29
+
+### Changed
+- **Modular SVG Renderer Split:** The pure IEC 60617 electromechanical symbol renderers (motors, contactor poles, fuses, thermal overloads, auxiliary/timer/pushbutton contacts, coils, L/N rails, supply bar, solenoids, pilot relays, and graphics/annotations) moved from `render_svg.py` into a new presentation-only `svg_iec.py` module with a clean `render_iec_component(ctx, comp)` entry point. `svg_iec.py` imports zero package modules (no solver, diagnostics, or cross-reference engines), and `render_svg.py` now focuses on the sheet context, viewBox/overflow framing, wires/nets, PLC/pneumatic/ladder/gate glyphs, and `<style>` assembly.
+- **IEC 60617 Switch Blades:** Contactor, auxiliary, timer, pushbutton, and limit-switch contacts (`2001`, `2006`, `7000`–`7009`, `8000`/`8001`/`8004`/`8008`, `8012`, `8017`) replace the old chevron break with a true diagonal IEC blade — hinged at one pin, reaching up-left toward the stationary contact, open gap on NO and resting on a short stationary bar on NC — while keeping the dashed 3-pole mechanical link, the timer umbrella arcs, and the pushbutton/overload actuators.
+- Version bumped to `0.9.10`.
+
+### Fixed
+- **Motor `1001` Terminal Mapping & Centering:** the star-delta motor bottom row now renders `W2`/`U2`/`V2` (the old off-by-one drew `PE`/`W2`/`U2`), the `M / 3~` circle is centered under `U1/V1/W1` (aligned with `V1`), phase leads tie `U1/V1/W1` to the top arc and `W2/U2/V2` to the bottom arc, and `PE` ties cleanly to the right side of the housing.
+- **Thermal Overload `6007` Conductor Detour:** each pole's conductor now steps around the 3-sided IEC bimetallic heater bump (`top lead -> left -> down -> right -> bottom lead`) instead of cutting a zigzag through the heater rectangle.
+- **L/N Rail `-X` Collision:** the default `-X` placeholder label is suppressed on `3000`/`3001` rails so it never overlaps adjacent fuse labels (`F21`/`F22`); custom non-placeholder labels still render.
+- **Right-Edge Label Breathing Room:** sheets whose content overflows `sheet.width` now gain a 14-unit right pad (was 6) so right-edge labels are never flush against the expanded frame; the bottom overflow pad stays 6 units, and fitting sheets keep their exact declared geometry byte-for-byte.
+
 ## [0.9.9] - 2026-12-29
 
 ### Fixed

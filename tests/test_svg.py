@@ -134,8 +134,9 @@ def test_svg_unmapped_fallback_bounding_box() -> None:
 
 
 def test_svg_viewbox_expands_when_content_overflows_sheet() -> None:
-    """v0.9.9: overflowing content grows the viewBox (+6-unit pad) so
-    schematics that exceed the declared sheet are never cropped."""
+    """v0.9.9/0.9.10: overflowing content grows the viewBox — a 14-unit right
+    pad (label breathing room) and a 6-unit bottom pad, each only on its own
+    overflowing axis — so schematics that exceed the sheet are never cropped."""
     records = [
         # box right edge lands at x=312 on a 279-wide sheet (overflow)
         component(1, "10050", label="K1", x=300, y=200, bx=-3, by=-9, w=15, h=9),
@@ -144,15 +145,15 @@ def test_svg_viewbox_expands_when_content_overflows_sheet() -> None:
     ]
     _dossier, svg = _svg(records, width=279, height=210)
     root = ET.fromstring(svg)
-    # eff_w = 312 + 6 pad, eff_h = 250 + 6 pad
-    assert float(root.attrib["width"]) == (312 + 6) * 4 + 32
+    # eff_w = 312 + 14 right pad, eff_h = 250 + 6 bottom pad
+    assert float(root.attrib["width"]) == (312 + 14) * 4 + 32
     assert float(root.attrib["height"]) == (250 + 6) * 4 + 32 + 44
     vb = [float(v) for v in root.attrib["viewBox"].split()]
-    assert vb == [0.0, 0.0, (312 + 6) * 4 + 32, (250 + 6) * 4 + 32 + 44]
+    assert vb == [0.0, 0.0, (312 + 14) * 4 + 32, (250 + 6) * 4 + 32 + 44]
     # the sheet frame itself is drawn on the expanded bounds (no clipping)
     frame = [r for r in root.iter("{http://www.w3.org/2000/svg}rect") if r.get("class") == "sheet-frame"]
     assert len(frame) == 1
-    assert float(frame[0].get("width")) == (312 + 6) * 4
+    assert float(frame[0].get("width")) == (312 + 14) * 4
     assert float(frame[0].get("height")) == (250 + 6) * 4
 
 
@@ -237,6 +238,63 @@ def test_svg_annotation_and_graphic_codes_skip_fallback_box() -> None:
     assert ">TITLE<" in svg
     # graphics / annotations are never flagged as unmapped electrical codes
     assert not [f for f in dossier.findings if f.code == "CIM001"]
+
+
+def test_svg_motor_1001_bottom_terminal_row_is_w2_u2_v2() -> None:
+    """v0.9.10: the star-delta motor bottom row renders W2/U2/V2 (the old
+    off-by-one drew PE/W2/U2), so PE never duplicates below the top row."""
+    records = [
+        component(
+            1, "1001", label="M1", extra="##U1#V1#W1#PE#W2#U2#V2#",
+            x=100, y=30, bx=-12, by=-6, w=24, h=27,
+        ),
+    ]
+    dossier, svg = _svg(records, width=500, height=400)
+    ET.fromstring(svg)
+    for expect in (">W2<", ">U2<", ">V2<"):
+        assert expect in svg, expect
+    # PE renders exactly once (top terminal row only)
+    assert svg.count(">PE<") == 1
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+
+
+def test_svg_rail_placeholder_label_suppressed_on_ln_rails() -> None:
+    """v0.9.10: the default `-X` placeholder label never renders on L/N
+    rails (it collided with adjacent fuse labels); custom labels still do."""
+    records = [
+        component(1, "3000", label="-X", extra="#########", x=30, y=20, bx=-12, by=-9, w=6, h=3),
+        component(2, "3001", label="-X", extra="#########", x=60, y=20, bx=-12, by=-9, w=6, h=3),
+        component(3, "3000", label="L1", extra="#########", x=90, y=20, bx=-12, by=-9, w=6, h=3),
+        component(4, "3001", label="", extra="#########", x=120, y=20, bx=-12, by=-9, w=6, h=3),
+    ]
+    _, svg = _svg(records)
+    ET.fromstring(svg)
+    assert ">-X<" not in svg  # placeholder suppressed on 3000/3001
+    assert svg.count(">L1<") == 1  # custom non-placeholder label kept
+    assert svg.count(">L<") >= 2 and svg.count(">N<") >= 2  # role text intact
+
+
+def test_svg_iec_module_is_pure_presentation() -> None:
+    """v0.9.10: the IEC symbol module exists and imports zero package
+    modules — no solver, diagnostics, or cross-reference engines inside."""
+    import ast
+    import inspect
+    from pathlib import Path
+
+    import open_cimu.svg_iec as svg_iec_mod
+
+    src = Path(inspect.getsourcefile(svg_iec_mod)).read_text(encoding="utf-8")
+    imported: set[str] = set()
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module)
+    assert imported  # stdlib-only import set (xml escaping)
+    for name in imported:
+        assert not name.startswith("open_cimu"), name
+        for banned in ("logic_solver", "plc_xref", "lint", "analysis", "pneumatic_seq", "label_xref", "bom"):
+            assert banned not in name, name
 
 
 def test_svg_standalone_vs_embed_palette() -> None:
