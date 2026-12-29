@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
+### Fixed
+- **Pneumatic notation cleanup (`pneumatic_seq.py`):** Strip leading IEC prefix dashes (`-A`, `-B`) from cylinder display tags so motion sequences render cleanly (`A+ -> (A-B+)` instead of `-A+ -> (-A--B+)`).
+- **Dynamic HTML dossier version (`render_html.py`):** Wire `payload["version"]` to `open_cimu.__version__` instead of the hardcoded `"0.3.0"`, and update `tests/test_html.py` to assert against `__version__`.
+- **Thin-renderer DAG guard (`tests/test_html.py`):** Add `"pneumatic_seq"` to the banned imports tuple in `test_renderer_has_no_analysis_logic()`.
+
+### Changed
+- **Bilingual README sync (`README.md`, `README.es.md`):** Update version badge, status table header, and CLI `--version` example to `0.4.1`, and document C1.4 Pneumatic Sequence of Motion (valve-mode decoding, `A+`/`A-` table, and `sequence.csv` export).
+
 ## [0.4.0] - 2026-12-29
 
 ### Added

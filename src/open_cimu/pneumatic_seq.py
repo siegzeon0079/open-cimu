@@ -200,7 +200,8 @@ def _collect_cylinders(
         if comp.type_code not in CYLINDER_CODES:
             continue
         p = comp.params
-        tag = p.get("tag", "") or comp.label or f"C{len(cyls) + 1}"
+        raw_tag = p.get("tag", "") or comp.label or f"C{len(cyls) + 1}"
+        tag = raw_tag.lstrip("-") or raw_tag
         valve_type = p.get("valve_type", "unknown")
         ext_sol = p.get("extend_solenoid", "")
         ret_sol = p.get("retract_solenoid", "")
