@@ -309,6 +309,31 @@ def test_three_phase_stack_pins_join_each_net() -> None:
     assert not any(f.code == "CIM004" for f in d.findings)
 
 
+def test_rotated_horizontal_7000_pins_join_horizontal_wires() -> None:
+    """v0.9.15: rotated 7000 bbox (-3,-6,15,12) puts pin 14 at (bx+w, 0)."""
+    from open_cimu.analysis import analyze_dossier
+
+    d = analyze_dossier(
+        _dossier(
+            [
+                component(1, "3008", label="-X", extra="#########", x=150, y=138, bx=-12, by=-9, w=6, h=3),
+                component(2, "7000", label="K4", extra="##13#14######", x=153, y=138, bx=-3, by=-6, w=15, h=12),
+                component(3, "3009", label="-X", extra="#########", x=168, y=138, bx=-12, by=-9, w=6, h=3),
+                wire(4, x=150, y=138, x2=153, y2=138, net=1),
+                wire(5, x=165, y=138, x2=168, y2=138, net=2),
+            ]
+        )
+    )
+    pin_points = sorted(
+        (p["pin"], (p["point"][0], p["point"][1]))
+        for n in d.nets
+        for p in n.pins
+        if p["type_code"] == "7000"
+    )
+    assert pin_points == [("13", (153.0, 138.0)), ("14", (165.0, 138.0))]
+    assert [f for f in d.lint_findings if f.code == "floating_pin"] == []
+
+
 def test_nc_contact_pins_join_nets() -> None:
     """8001/8017 expose both terminals, so pin 1 is never phantom-floating."""
     d = _dossier(

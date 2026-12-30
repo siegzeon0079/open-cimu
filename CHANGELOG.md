@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.15] - 2026-12-29
+
+### Fixed
+- **Rotated Horizontal Auxiliary/Timer Contact Pin Offsets:** Rotated horizontal `7000`/`7001`/`7004`/`7005`/`7008`/`7009` contacts (bbox centered on the wire axis, glyph right of the anchor) now expose their second terminal on the right edge at `(bx + w, 0)` instead of `(0, 12)`, so their horizontal wires join cleanly. Eliminates 3 false `floating_pin` warnings across the local corpus without loosening truly floating contacts (corpus `floating_pin` 330 → 327).
+
+### Changed
+- Version bumped to `0.9.15`.
+
 ## [0.9.14] - 2026-12-29
 
 ### Added
