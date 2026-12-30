@@ -49,6 +49,12 @@ PIN_OFFSETS: dict[str, list[tuple[float, float, str]]] = {
     "10010": [(0, 0, "IN1"), (0, 6, "IN2"), (15, 6, "OUT")],
     # Ladder TON timer (bbox -3,-9,21,15): IN, Q
     "10066": [(0, 0, "IN"), (15, 6, "Q")],
+    # Ladder timer block 10068: exact verified pins IN=(0,0), Q=(15,6)
+    # (wire-endpoint verified on the tank-control corpus record 279 and the
+    # Ativ rungs). Sibling timer codes 10067/10069 keep the graceful
+    # anchor-only pin (their corpus wires land off-anchor, so no pin map is
+    # verified for them).
+    "10068": [(0, 0, "IN"), (15, 6, "Q")],
 }
 
 CYLINDER_CODES = {"10500", "10501"}

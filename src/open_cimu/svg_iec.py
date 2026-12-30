@@ -167,11 +167,13 @@ def svg_mushroom_actuator_v(ctx, x: float, mid: float) -> None:
 # ---------------------------------------------------------------------------
 
 def _render_graphic_annotation(ctx, comp) -> None:
-    """Drawing graphics (1) / text-graphic annotations (8): no electrical
-    glyph and never a dashed fallback box — empty "0" placeholder markers
-    render nothing at all, real text renders subtly."""
+    """Drawing graphics (1) / text-graphic annotations (8) / `20000` 2D/3D
+    simulation markers: no electrical glyph and never a dashed fallback box
+    — empty ``0``/``XXX`` placeholder markers render nothing at all, real
+    text renders subtly (``XXX`` placeholders are also excluded from the
+    sheet overflow bounds upstream)."""
     lbl = comp.label.strip()
-    if lbl and lbl != "0":
+    if lbl and lbl != "0" and lbl != "XXX":
         px, py = ctx.px(comp.x, comp.y)
         svg_text(ctx, px, py + 4, lbl, cls="pin-lbl", size=10.5, weight=500, anchor="start")
 
@@ -194,8 +196,10 @@ def _render_supply_bar(ctx, comp) -> None:
     """Multi-terminal supply bars: 3-phase rails and supply bars.
 
     ``3004`` draws L1/L2/L3, ``3005``/``3011`` add PE, and ``3007`` adds the
-    N terminal in between (terminals step by dx = 6). The default ``-X``
-    placeholder label is suppressed so it never overlaps adjacent labels."""
+    N terminal in between (terminals step by dx = 6). Phase/rail labels sit
+    cleanly ABOVE the bar so they never overlap the bus bar or the vertical
+    phase wire stubs dropping below it; the default ``-X`` placeholder label
+    is suppressed so it never overlaps adjacent labels."""
     terminals = _SUPPLY_BAR_TERMINALS[comp.type_code]
     py = ctx.px(comp.x, comp.y)[1]
     bar_x0 = ctx.px(comp.x - 12.0, comp.y)[0]
@@ -207,7 +211,7 @@ def _render_supply_bar(ctx, comp) -> None:
     for k, (name, rcls) in enumerate(terminals):
         tx = ctx.px(comp.x + 6.0 * k, comp.y)[0]
         ctx.add(f'<circle cx="{tx:.1f}" cy="{py:.1f}" r="2.6" class="{rcls}" fill="currentColor"/>')
-        svg_text(ctx, tx, py + 14, name, cls=rcls, size=9.5, weight=700)
+        svg_text(ctx, tx, py - 12, name, cls=rcls, size=9.5, weight=700)
     if comp.label.strip() not in _PLACEHOLDER_LABELS:
         svg_text(ctx, bar_x0, py - 8, comp.label, cls="var-lbl", size=11.5, anchor="start")
 

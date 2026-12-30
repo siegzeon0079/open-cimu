@@ -41,7 +41,7 @@ from open_cimu.model import (
 from open_cimu.netlist import extract_netlist
 
 # ---------------------------------------------------------------------------
-# Verified type-code catalog (97 codes, clean-room from corpus analysis)
+# Verified type-code catalog (122 codes, clean-room from corpus analysis)
 # ---------------------------------------------------------------------------
 
 # code -> (family, description)
@@ -57,6 +57,10 @@ TYPE_CATALOG: dict[str, tuple[str, str]] = {
     "1000": ("motor", "3-Phase Motor (U1/V1/W1/PE)"),
     "1001": ("motor", "3-Phase Star-Delta Motor (6-terminal + PE)"),
     "1002": ("motor", "AC Motor (U1/V1)"),
+    "1003": ("motor", "2-Winding 3-Phase Motor (U1/V1/W1/U2/V2/W2 + PE)"),
+    "1004": ("motor", "3-Phase Wound-Rotor Motor (U1/V1/W1 + Rotor K/L/M)"),
+    "1006": ("motor", "DC / PM Motor (A1/A2/PE)"),
+    "1007": ("motor", "DC Shunt Motor (A1/A2 + Field F1/F2/PE)"),
     "2000": ("contactor", "2-Pole Contactor Main Contacts"),
     "2001": ("contactor", "3-Pole Contactor Main Contacts"),
     "2006": ("contactor", "1-Pole Main Contact"),
@@ -139,16 +143,40 @@ TYPE_CATALOG: dict[str, tuple[str, str]] = {
     "10061": ("ladder", "Ladder Set coil"),
     "10062": ("ladder", "Ladder Reset coil"),
     "10066": ("ladder", "Ladder TON timer"),
+    "10067": ("ladder", "Ladder Timer Block (IN/Q, time base + preset)"),
+    "10068": ("ladder", "Ladder Timer Block (IN/Q, time base + preset)"),
+    "10069": ("ladder", "Ladder Timer Block (IN/Q, extended preset)"),
+    "10063": ("ladder", "Ladder Counter Block (R/C/D/Q, preset)"),
+    "10100": ("grafcet", "GRAFCET Initial Step"),
+    "10101": ("grafcet", "GRAFCET Step"),
+    "10102": ("grafcet", "GRAFCET Transition"),
+    "10103": ("grafcet", "GRAFCET Action Block"),
+    "10106": ("grafcet", "GRAFCET Link Node"),
+    "10108": ("grafcet", "GRAFCET Step Tag Marker"),
     "10202": ("plc", "Siemens LOGO! PLC module"),
     "10203": ("plc", "Siemens S7-1200 PLC module"),
+    "10204": ("plc", "PLC Input Terminal Strip (I0.x)"),
+    "10205": ("plc", "PLC Output Terminal Strip (Q0.x)"),
+    "10206": ("plc", "Generic PLC Module (with IP address)"),
     "10500": ("pneumatic", "Single-acting pneumatic cylinder"),
     "10501": ("pneumatic", "Double-acting pneumatic cylinder"),
+    "1051": ("power", "3-Phase Resistor Bank (1/3/5-2/4/6)"),
+    "1052": ("power", "3-Phase Autotransformer (1/4/7-2/5/8-3/6/9)"),
+    "1053": ("power", "3-Phase Generator (1/3/5-2/4/6/PE)"),
+    "1054": ("power", "1-Phase Generator (L1/N/PE-U/V/W/PE)"),
+    "1055": ("power", "3-Phase Generator (L1/L2/L3/PE-U/V/W/PE)"),
+    "1057": ("power", "DC Generator / Variator (L1/N/PE-M1/M2)"),
+    "1058": ("power", "DC Generator with Field (L1/N/PE-M1/M2-F1/F2)"),
+    "1061": ("power", "Drive Controller (RA/RC/IN/V+/AI/0V)"),
 }
 
 WIRE_CODES = {"4000", "4009", "4010", "4018", "4019"}
 JUNCTION_CODE = "4001"
 CYLINDER_CODES = {"10500", "10501"}
-PLC_CODES = {"10202", "10203"}
+# Parser-side PLC set: whose record tail carries the module IP address
+# (10202/10203 Siemens, 10206 generic -CLP). Netlist-side PLC pin maps
+# stay in netlist.PLC_CODES.
+PLC_CODES = {"10202", "10203", "10206"}
 
 # Non-electrical families: mapped graphic / annotation records never raise the
 # unmapped-code lint warning (CIM001) — they are drawing chrome, not devices.
@@ -317,12 +345,23 @@ def parse_record(tokens: list[str], idx: int = 0) -> CadComponent | CadWire:
         net1 = _to_int(tokens[23]) if n > 23 else 0
         net2, tail = _split_tail(tokens[24]) if n > 24 else (0, "")
         params = {}
-        if type_code == "10066":  # TON: label, IN/Q, time base + preset
 
-            def part(i: int) -> str:
-                return type_parts[i].strip() if len(type_parts) > i else ""
+        def part(i: int) -> str:
+            return type_parts[i].strip() if len(type_parts) > i else ""
 
+        if type_code in ("10066", "10067", "10068", "10069"):
+            # Timer blocks: IN/Q pins, time base + preset subfields
             params = {"in": part(3), "q": part(4), "time_base": part(5), "preset": part(6)}
+        elif type_code == "10063":
+            # Counter block: R/C/D/Q pins + preset/accum subfields
+            params = {
+                "r": part(3),
+                "c": part(4),
+                "d": part(5),
+                "q": part(6),
+                "preset": part(7),
+                "accum": part(8),
+            }
         elif type_code in PLC_CODES:
             params = {"ip": tail}
 

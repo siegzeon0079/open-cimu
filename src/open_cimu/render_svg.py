@@ -17,7 +17,8 @@ from __future__ import annotations
 from xml.sax.saxutils import escape as xml_escape
 
 from open_cimu.model import ProjectDossier
-from open_cimu.svg_iec import render_iec_component
+from open_cimu.svg_automation import render_automation_component
+from open_cimu.svg_iec import MONO, render_iec_component
 from open_cimu.svg_iec import svg_pin as _pin
 from open_cimu.svg_iec import svg_text as _text
 
@@ -30,6 +31,11 @@ CYL_ROD_FRACTION = 0.45
 # Default placeholder labels that never render on power rails (they collide
 # with adjacent component labels on real sheets)
 _RAIL_PLACEHOLDER_LABELS = ("", "-X")
+
+# `20000` simulation markers are pure 2D/3D placeholders: "XXX" (or empty)
+# labels never render and never inflate the sheet overflow bounds (stray
+# bottom-left XXX markers would otherwise grow the viewBox height).
+_MARKER_PLACEHOLDER_LABELS = ("", "XXX")
 
 _STANDALONE_STYLE = """
   :root { --svg-bg:#FFFFFF; --svg-box:#FFFFFF; --svg-box-hdr:#E2E8F0;
@@ -79,6 +85,10 @@ class _SheetCtx:
         sheet_w, sheet_h = dossier.sheet.width, dossier.sheet.height
         max_x, max_y = sheet_w, sheet_h
         for comp in dossier.components:
+            if comp.type_code == "20000" and comp.label.strip() in _MARKER_PLACEHOLDER_LABELS:
+                # placeholder XXX/empty simulation markers never inflate the
+                # overflow bounds (nothing is drawn for them either)
+                continue
             x0, y0, x1, y1 = comp.box()
             max_x = max(max_x, comp.x, x0, x1)
             max_y = max(max_y, comp.y, y0, y1)
@@ -231,10 +241,31 @@ def _plc_pin_labels(dossier: ProjectDossier) -> dict[int, list[tuple[float, floa
     return out
 
 
+def _plc_terminal_text(ctx, tx: float, ty: float, top: bool, name: str) -> None:
+    """Rotated (-90) PLC terminal label anchored inside the top/bottom edge.
+
+    Vertical labels never collide horizontally on 6-unit-spaced terminal
+    banks (I0.0..I1.5, Q0.0..Q1.1, L1/N/PE/L+/M/1M).
+    """
+    txt = xml_escape(name.strip())
+    if not txt:
+        return
+    ay = ty + 18.0 if top else ty - 12.0
+    ctx.add(
+        f'<text x="{tx:.1f}" y="{ay:.1f}" class="pin-lbl" font-size="9.5" '
+        f'font-family="{MONO}" text-anchor="middle" font-weight="500" '
+        f'transform="rotate(-90 {tx:.1f} {ay:.1f})">{txt}</text>'
+    )
+
+
 def _render_component(ctx: _SheetCtx, comp, plc_pins: dict[int, list] | None = None) -> None:
-    # IEC 60617 electromechanical glyphs first; everything below is the
-    # sheet renderer's own territory (rails, ladder, PLC, gates, cylinders).
+    # IEC 60617 electromechanical glyphs first; automation-domain glyphs
+    # (ladder timers/counters, drives, GRAFCET, extra PLC blocks) second;
+    # everything below is the sheet renderer's own territory (rails, ladder,
+    # PLC, gates, cylinders).
     if render_iec_component(ctx, comp):
+        return
+    if render_automation_component(ctx, comp):
         return
 
     code = comp.type_code
@@ -316,20 +347,20 @@ def _render_component(ctx: _SheetCtx, comp, plc_pins: dict[int, list] | None = N
     if code in ("10202", "10203"):
         title = "LOGO!" if code == "10202" else "S7-1200"
         _fn_box(ctx, bx0, by0, bx1, by1, title, hdr_h=14.0)
-        _text(ctx, (bx0 + bx1) / 2.0, by1 - 5, comp.label, cls="var-lbl", size=10.5)
+        # Module label + IP address centered in the body, well clear of the
+        # rotated terminal label zones along the top/bottom inner edges.
+        mid_x, mid_y = (bx0 + bx1) / 2.0, (by0 + by1) / 2.0
+        _text(ctx, mid_x, mid_y - 8, comp.label, cls="var-lbl", size=10.5)
         if comp.tail_extra:
-            _text(ctx, (bx0 + bx1) / 2.0, by1 + 11, comp.tail_extra, cls="pin-lbl", size=9.5, weight=500)
-        # Named terminal ticks + labels for every wired PLC pin (exact
-        # terminal maps); labels sit along the top/bottom inner edges so
-        # connected terminals stay readable inside the block.
+            _text(ctx, mid_x, mid_y + 8, comp.tail_extra, cls="pin-lbl", size=9.5, weight=500)
+        # Named terminal ticks + rotated labels for every wired PLC pin
+        # (exact terminal maps); -90 labels sit inside the top/bottom edges
+        # so 6-unit-spaced terminals never collide horizontally.
         for wx, wy, pname in (plc_pins or {}).get(comp.idx, []):
             tx, ty = ctx.px(wx, wy)
             ctx.add(f'<rect x="{tx - 3:.1f}" y="{ty - 3:.1f}" width="6" height="6" rx="0" class="plc-pin"/>')
-            top = ty < (by0 + by1) / 2.0
-            _text(
-                ctx, tx, ty + 12.0 if top else ty - 6.0, pname,
-                cls="pin-lbl", size=9.5, weight=500,
-            )
+            top = ty < mid_y
+            _plc_terminal_text(ctx, tx, ty, top, pname)
         return
 
     if code in ("10500", "10501"):
