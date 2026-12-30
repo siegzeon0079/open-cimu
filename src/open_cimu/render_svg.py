@@ -74,16 +74,21 @@ class _SheetCtx:
     14-unit right pad (label breathing room) and a 6-unit bottom pad, each
     applied only on its own overflowing axis — so overflowing schematics
     are never cropped in ``Fit`` or ``100%`` mode. Content that fits keeps
-    the exact declared geometry.
+    the exact declared geometry. Negative-x content that would fall left of
+    the ``0``-origin viewBox expands ``viewBox`` ``min_x`` with a 6-unit
+    left pad (again only when it actually clips, so fitting sheets stay
+    byte-for-byte unchanged).
     """
 
     PAD_RIGHT = 14.0  # drawing units added right when content overflows width
     PAD_BOTTOM = 6.0  # drawing units added below when content overflows height
+    PAD_LEFT = 6.0  # drawing units added left when negative x clips the viewBox
 
     def __init__(self, dossier: ProjectDossier) -> None:
         self.dossier = dossier
         sheet_w, sheet_h = dossier.sheet.width, dossier.sheet.height
         max_x, max_y = sheet_w, sheet_h
+        min_x = 0.0
         for comp in dossier.components:
             if comp.type_code == "20000" and comp.label.strip() in _MARKER_PLACEHOLDER_LABELS:
                 # placeholder XXX/empty simulation markers never inflate the
@@ -92,18 +97,27 @@ class _SheetCtx:
             x0, y0, x1, y1 = comp.box()
             max_x = max(max_x, comp.x, x0, x1)
             max_y = max(max_y, comp.y, y0, y1)
+            min_x = min(min_x, comp.x, x0, x1)
+            if comp.type_code == "4002":
+                max_x = max(max_x, comp.x2)
+                max_y = max(max_y, comp.y2)
+                min_x = min(min_x, comp.x2)
             if comp.type_code in ("10500", "10501"):
                 # ISO 1219-1 cylinder: the piston rod tip exits the right
                 # end-cap and must never be clipped by the sheet frame.
                 left = comp.x + (comp.bx if comp.bx < 0 else 0.0)
                 rod_tip = left + (abs(comp.w) or 15.0) * (1.0 + CYL_ROD_FRACTION)
                 max_x = max(max_x, rod_tip)
+                min_x = min(min_x, left)
         for w in dossier.wires:
             max_x = max(max_x, w.x, w.x2)
             max_y = max(max_y, w.y, w.y2)
+            min_x = min(min_x, w.x, w.x2)
         self.eff_w = max_x + (self.PAD_RIGHT if max_x > sheet_w else 0.0)
         self.eff_h = max_y + (self.PAD_BOTTOM if max_y > sheet_h else 0.0)
-        self.w = _u(self.eff_w) + 2 * MARGIN
+        left_px = MARGIN + _u(min_x)
+        self.view_min_x = left_px - _u(self.PAD_LEFT) if left_px < 0.0 else 0.0
+        self.w = _u(self.eff_w) + 2 * MARGIN - self.view_min_x
         self.h = HEADER_H + _u(self.eff_h) + 2 * MARGIN
         self.body: list[str] = []
 
@@ -409,12 +423,15 @@ def render_sheet_svg(dossier: ProjectDossier, embed: bool = False, title: str = 
     """Render the full schematic sheet as a theme-aware SVG string."""
     ctx = _SheetCtx(dossier)
     title = title or dossier.sheet.titleblock.get("title", "") or dossier.source
+    origin_x = ctx.view_min_x
+    right_x = origin_x + ctx.w
+    hdr_x = "0" if origin_x == 0.0 else f"{origin_x:.1f}"
 
     # 44px title banner: wrapped in <g class="svg-hdr"> so the inline dossier
     # can hide/crop it (the sheet-head strip already carries title + pills)
     # while standalone exports and PNG/SVG saves restore it from the group.
     ctx.add('<g class="svg-hdr">')
-    ctx.add(f'<rect x="0" y="0" width="{ctx.w:.1f}" height="{HEADER_H:.1f}" class="hdr-band"/>')
+    ctx.add(f'<rect x="{hdr_x}" y="0" width="{ctx.w:.1f}" height="{HEADER_H:.1f}" class="hdr-band"/>')
     _text(
         ctx,
         MARGIN,
@@ -426,11 +443,11 @@ def render_sheet_svg(dossier: ProjectDossier, embed: bool = False, title: str = 
         weight=700,
     )
     ctx.add(
-        f'<rect x="{ctx.w - 74:.1f}" y="{HEADER_H / 2 - 10:.1f}" width="58" height="20" rx="3" '
+        f'<rect x="{right_x - 74:.1f}" y="{HEADER_H / 2 - 10:.1f}" width="58" height="20" rx="3" '
         f'class="hdr-pill"/>'
     )
-    _text(ctx, ctx.w - 45, HEADER_H / 2 + 4, "CADe_SIMU", cls="hdr-pill-txt", size=10, weight=700)
-    ctx.add(f'<line x1="0" y1="{HEADER_H:.1f}" x2="{ctx.w:.1f}" y2="{HEADER_H:.1f}" class="hdr-div"/>')
+    _text(ctx, right_x - 45, HEADER_H / 2 + 4, "CADe_SIMU", cls="hdr-pill-txt", size=10, weight=700)
+    ctx.add(f'<line x1="{hdr_x}" y1="{HEADER_H:.1f}" x2="{right_x:.1f}" y2="{HEADER_H:.1f}" class="hdr-div"/>')
     ctx.add("</g>")
 
     ctx.add(
@@ -454,9 +471,10 @@ def render_sheet_svg(dossier: ProjectDossier, embed: bool = False, title: str = 
 
     style = _EMBED_NOTE if embed else _STANDALONE_STYLE
     body = "\n   ".join(ctx.body)
+    vb_x = "0" if origin_x == 0.0 else f"{origin_x:.1f}"
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{ctx.w:.1f}" height="{ctx.h:.1f}" '
-        f'viewBox="0 0 {ctx.w:.1f} {ctx.h:.1f}" class="cimu-sheet-svg" role="img" '
+        f'viewBox="{vb_x} 0 {ctx.w:.1f} {ctx.h:.1f}" class="cimu-sheet-svg" role="img" '
         f'aria-label="{xml_escape(title)}">\n'
         f"  <style>{style}\n"
         "   .sym{stroke:var(--svg-sym);stroke-width:2;fill:none;stroke-linecap:round}\n"
