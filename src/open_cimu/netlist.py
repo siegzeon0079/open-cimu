@@ -100,7 +100,13 @@ PIN_OFFSETS: dict[str, list[tuple[float, float, str]]] = {
         (0, 0, "1"), (6, 0, "3"), (12, 0, "5"),
         (0, 12, "2"), (6, 12, "4"), (12, 12, "6"),
     ],
+    "5001": [(0, 0, "1"), (6, 0, "3"), (0, 12, "2"), (6, 12, "4")],
+    "5002": [(0, 0, "1"), (6, 0, "3"), (0, 12, "2"), (6, 12, "4")],
     "5003": [
+        (0, 0, "1"), (6, 0, "3"), (12, 0, "5"),
+        (0, 12, "2"), (6, 12, "4"), (12, 12, "6"),
+    ],
+    "5008": [
         (0, 0, "1"), (6, 0, "3"), (12, 0, "5"),
         (0, 12, "2"), (6, 12, "4"), (12, 12, "6"),
     ],
@@ -126,6 +132,13 @@ PIN_OFFSETS: dict[str, list[tuple[float, float, str]]] = {
         (0, 21, "2"), (6, 21, "4"), (12, 21, "6"),
     ],
     "6010": [(0, 0, "1"), (0, 21, "2")],
+    "6011": [(0, 0, "1"), (6, 0, "3"), (0, 21, "2"), (6, 21, "4")],
+    # 3P+N molded-case breaker 2D panel unit: N neutral tap at top-left, three
+    # switched phase poles at dx=6/18/30 (span by+h=54).
+    "6017": [
+        (-6, 0, "N"), (6, 0, "1"), (18, 0, "3"), (30, 0, "5"),
+        (6, 54, "2"), (18, 54, "4"), (30, 54, "6"),
+    ],
     "6000": [(0, 0, "1"), (0, 12, "2")],
     "6006": [
         (0, 0, "1"), (6, 0, "3"), (12, 0, "5"), (18, 0, "7"),
@@ -135,6 +148,13 @@ PIN_OFFSETS: dict[str, list[tuple[float, float, str]]] = {
     "2006": [(0, 0, "1"), (0, 12, "2")],
     # 1-pole fuse (bbox -12,-3,6,15): vertical pair (or horizontal)
     "5000": [(0, 0, "1"), (0, 12, "2")],
+    # 3-pole contactor 2D pictorial panel unit: coil terminals on right side,
+    # main contact poles at dx=9/21/33 with top/bottom rows dy=0/72.
+    "7018": [
+        (39, 3, "A1"), (39, 69, "A2"),
+        (9, 0, "1"), (9, 72, "2"), (21, 0, "3"), (21, 72, "4"),
+        (33, 0, "5"), (33, 72, "6"),
+    ],
     # Changeover contacts: 2 columns x top/bottom rows
     "7006": [
         (0, 0, "15"), (9, 0, "17"), (0, 12, "16"), (9, 12, "18")
@@ -143,6 +163,13 @@ PIN_OFFSETS: dict[str, list[tuple[float, float, str]]] = {
     "8014": [
         (0, 0, "11"), (9, 0, "13"), (0, 12, "12"), (9, 12, "14")
     ],
+    # 2D pictorial pushbutton / control block: four terminals in two columns
+    # (.1/.2 left at dx=6, .3/.4 right at dx=15) on rows dy=0/27.
+    "8100": [
+        (6, 0, ".1"), (15, 0, ".3"), (6, 27, ".2"), (15, 27, ".4"),
+    ],
+    # Phase-failure relay / voltage monitor: three top-row phase sense pins.
+    "9041": [(0, 0, "L1"), (6, 0, "L2"), (12, 0, "L3")],
     # Ladder counter block 10063
     "10063": [
         (-6, 0, "R"), (-6, 6, "C"), (-6, 12, "D"), (15, 12, "Q")

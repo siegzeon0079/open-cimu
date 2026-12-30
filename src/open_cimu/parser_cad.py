@@ -41,7 +41,7 @@ from open_cimu.model import (
 from open_cimu.netlist import extract_netlist
 
 # ---------------------------------------------------------------------------
-# Verified type-code catalog (127 codes, clean-room from corpus analysis)
+# Verified type-code catalog (135 codes, clean-room from corpus analysis)
 # ---------------------------------------------------------------------------
 
 # code -> (family, description)
@@ -91,7 +91,10 @@ TYPE_CATALOG: dict[str, tuple[str, str]] = {
     "4018": ("wire", "DC positive / signal / ladder wire"),
     "4019": ("wire", "DC negative wire"),
     "5000": ("protection", "1-Pole Fuse"),
+    "5001": ("protection", "2-Pole Fuse / Disconnect Holder"),
+    "5002": ("protection", "2-Pole Fuse Holder / Protection Element"),
     "5003": ("protection", "3-Pole Fuse / Disconnector"),
+    "5008": ("protection", "3-Pole Fuse Holder / Protection Element"),
     "6000": ("protection", "1-Pole Circuit Breaker"),
     "6001": ("protection", "2-Pole Circuit Breaker"),
     "6002": ("protection", "2-Pole Circuit Breaker (L+N)"),
@@ -101,6 +104,8 @@ TYPE_CATALOG: dict[str, tuple[str, str]] = {
     "6008": ("protection", "2-Pole Thermal-Magnetic Breaker"),
     "6009": ("protection", "3-Pole Motor Protection Breaker"),
     "6010": ("protection", "1-Pole Thermal-Magnetic Breaker"),
+    "6011": ("protection", "2-Pole Thermal-Magnetic Circuit Breaker"),
+    "6017": ("protection", "3P+N Molded-Case Circuit Breaker 2D Panel Unit"),
     "7000": ("contact", "Auxiliary NO Contact"),
     "7001": ("contact", "Auxiliary NC Contact"),
     "7004": ("contact", "On-Delay Timer NO Contact"),
@@ -109,6 +114,7 @@ TYPE_CATALOG: dict[str, tuple[str, str]] = {
     "7007": ("contact", "On-Delay Timer SPDT Contact"),
     "7008": ("contact", "Off-Delay Timer NO Contact"),
     "7009": ("contact", "Off-Delay Timer NC Contact"),
+    "7018": ("contactor", "3-Pole Contactor 2D Pictorial Panel Unit"),
     "7500": ("sensor", "2-Wire Proximity / Magnetic Sensor"),
     "7501": ("sensor", "3-Wire Proximity Sensor (+/-/S)"),
     "7506": ("sensor", "2-Wire Proximity / Magnetic Sensor"),
@@ -133,6 +139,7 @@ TYPE_CATALOG: dict[str, tuple[str, str]] = {
     "8017": ("input", "Thermal Overload NC Contact (95/96)"),
     "8018": ("input", "Thermal Overload NO+NC Contact (95/96/97/98)"),
     "8023": ("input", "2D Panel Pushbutton / Control Element"),
+    "8100": ("input", "2D Pictorial Pushbutton / Control Block"),
     "9000": ("output", "Contactor Coil"),
     "9003": ("output", "Solenoid valve coil"),
     "9004": ("output", "On-Delay Timer Coil"),
@@ -140,6 +147,7 @@ TYPE_CATALOG: dict[str, tuple[str, str]] = {
     "9008": ("output", "Pilot lamp"),
     "9009": ("output", "Pilot Lamp (Indicator)"),
     "9013": ("output", "Pilot Lamp (Flashing)"),
+    "9041": ("output", "Phase-Failure Relay / Voltage Monitor (RFF)"),
     "10000": ("gate", "AND gate (2-input)"),
     "10010": ("gate", "OR gate (2-input)"),
     "10050": ("ladder", "Ladder NO contact"),

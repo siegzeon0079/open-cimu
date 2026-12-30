@@ -675,3 +675,25 @@ def test_svg_automation_module_is_pure_presentation() -> None:
             imported.add(node.module)
     assert imported  # stdlib xml escaping only
     assert imported <= {"__future__", "xml.sax.saxutils"}, imported
+
+
+def test_svg_last_8_real_schematic_codes_render_clean_glyphs() -> None:
+    """v0.9.16: the final 8 corpus-real codes render crisp IEC / 2D panel
+    glyphs (never the dashed fallback box) and parse as mapped codes."""
+    records = [
+        component(1, "5001", label="F1", extra="##1#3#2#4######", x=30, y=30, bx=-12, by=-3, w=12, h=15),
+        component(2, "5002", label="F2", extra="##1#3#2#4######", x=70, y=30, bx=-12, by=-3, w=12, h=15),
+        component(3, "5008", label="F3", extra="##1#3#5#2#4#6##", x=110, y=30, bx=-15, by=-3, w=18, h=15),
+        component(4, "6011", label="Q1", extra="##1#3#2#4######", x=150, y=30, bx=-21, by=-3, w=12, h=24),
+        component(5, "6017", label="DJ", extra="##N#1#3#5#2#4#6#", x=30, y=90, bx=-12, by=-3, w=39, h=57),
+        component(6, "7018", label="C1", extra="##A1#A2#1#2#3#4#5#6", x=110, y=90, bx=-12, by=-3, w=45, h=75),
+        component(7, "8100", label="B0", extra="##.1#.3#.2#.4####", x=190, y=90, bx=-18, by=-3, w=21, h=30),
+        component(8, "9041", label="RFF", extra="##L1#L2#L3#####", x=230, y=90, bx=-15, by=-3, w=18, h=15),
+    ]
+    dossier, svg = _svg(records, width=400, height=300)
+    ET.fromstring(svg)
+    assert 'class="fallback"' not in svg
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+    for expect in (">F1<", ">F2<", ">F3<", ">Q1<", ">DJ<", ">C1<", ">B0<", ">RFF<",
+                   ">N<", ">A1<", ">A2<", ">L1<", ">L2<", ">L3<"):
+        assert expect in svg, expect

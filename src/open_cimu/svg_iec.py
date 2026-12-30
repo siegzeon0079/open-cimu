@@ -21,7 +21,11 @@ from xml.sax.saxutils import escape as xml_escape
 from open_cimu.svg_iec_extra import (
     render_breaker,
     render_changeover,
+    render_contactor_panel,
+    render_control_block,
+    render_panel_breaker,
     render_panel_button,
+    render_phase_monitor,
     render_sensor,
     render_transformer_psu,
 )
@@ -288,11 +292,12 @@ def _render_multipole_power(ctx, comp) -> None:
     terminal rows at dy = 0 (top) and dy = by+h (bottom).
 
     ``2000`` draws 2 and ``2001``/``2008`` 3 NO switch-blade poles (plus
-    the dashed mechanical link), ``5003`` the 3 fuse rectangles, and ``6007``
-    the bimetallic heater with the conductor stepping around it.
+    the dashed mechanical link), ``5001``/``5002`` the 2-pole fuse holders,
+    ``5003``/``5008`` the 3-pole fuse holders, and ``6007`` the bimetallic
+    heater with the conductor stepping around it.
     """
     code = comp.type_code
-    poles = 2 if code == "2000" else 3
+    poles = 2 if code in ("2000", "5001", "5002") else 3
     py = ctx.px(comp.x, comp.y)[1]
     names = pin_names(comp)
     span = comp.by + comp.h
@@ -304,7 +309,7 @@ def _render_multipole_power(ctx, comp) -> None:
     for k, sx in enumerate(xs):
         if code in ("2001", "2008"):
             svg_contact_v(ctx, sx, py, y_bot, nc=False)
-        elif code == "5003":
+        elif code in ("5001", "5002", "5003", "5008"):
             ctx.add(f'<line x1="{sx:.1f}" y1="{py:.1f}" x2="{sx:.1f}" y2="{mid - 10:.1f}" class="sym"/>')
             ctx.add(f'<line x1="{sx:.1f}" y1="{mid + 10:.1f}" x2="{sx:.1f}" y2="{y_bot:.1f}" class="sym"/>')
             ctx.add(f'<rect x="{sx - 5:.1f}" y="{mid - 10:.1f}" width="10" height="20" rx="0" class="sym" fill="none"/>')
@@ -537,7 +542,10 @@ _HANDLERS = {
     "3013": render_transformer_psu,
     "3014": render_transformer_psu,
     "5000": _render_1pole_power,
+    "5001": _render_multipole_power,
+    "5002": _render_multipole_power,
     "5003": _render_multipole_power,
+    "5008": _render_multipole_power,
     "6000": render_breaker,
     "6001": render_breaker,
     "6002": render_breaker,
@@ -547,6 +555,8 @@ _HANDLERS = {
     "6008": render_breaker,
     "6009": render_breaker,
     "6010": render_breaker,
+    "6011": render_breaker,
+    "6017": render_panel_breaker,
     "7000": _render_aux_contact,
     "7001": _render_aux_contact,
     "7004": _render_aux_contact,
@@ -555,6 +565,7 @@ _HANDLERS = {
     "7007": _render_aux_contact,
     "7008": _render_aux_contact,
     "7009": _render_aux_contact,
+    "7018": render_contactor_panel,
     "7500": render_sensor,
     "7501": render_sensor,
     "7506": render_sensor,
@@ -579,6 +590,7 @@ _HANDLERS = {
     "8017": _render_aux_contact,
     "8018": render_changeover,
     "8023": render_panel_button,
+    "8100": render_control_block,
     "9000": _render_coil_box,
     "9003": _render_solenoid,
     "9004": _render_coil_box,
@@ -586,6 +598,7 @@ _HANDLERS = {
     "9008": _render_pilot_relay,
     "9009": _render_pilot_relay,
     "9013": _render_pilot_relay,
+    "9041": render_phase_monitor,
 }
 
 

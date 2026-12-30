@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from helpers import build_stream, component, cylinder, junction, wire
 
+from open_cimu.netlist import component_pins
 from open_cimu.parser_cad import parse_stream
 
 
@@ -354,3 +355,35 @@ def test_nc_contact_pins_join_nets() -> None:
     for key in ((2, "13"), (2, "14"), (3, "13"), (3, "14")):
         assert key in pin_net
         assert len(d.nets[pin_net[key]].pins) > 1
+
+
+def test_last_8_real_schematic_pin_maps() -> None:
+    """Verified pin offsets for the final 8 corpus-real schematic codes."""
+    records = [
+        component(1, "5001", label="F1", extra="##1#3#2#4######", x=20, y=20, bx=-12, by=-3, w=12, h=15),
+        component(2, "5002", label="F2", extra="##1#3#2#4######", x=40, y=20, bx=-12, by=-3, w=12, h=15),
+        component(3, "5008", label="F3", extra="##1#3#5#2#4#6##", x=60, y=20, bx=-15, by=-3, w=18, h=15),
+        component(4, "6011", label="Q1", extra="##1#3#2#4######", x=80, y=20, bx=-21, by=-3, w=12, h=24),
+        component(5, "6017", label="DJ", extra="##N#1#3#5#2#4#6#", x=100, y=20, bx=-12, by=-3, w=39, h=57),
+        component(6, "7018", label="C1", extra="##A1#A2#1#2#3#4#5#6", x=140, y=20, bx=-12, by=-3, w=45, h=75),
+        component(7, "8100", label="B0", extra="##.1#.3#.2#.4####", x=200, y=20, bx=-18, by=-3, w=21, h=30),
+        component(8, "9041", label="RFF", extra="##L1#L2#L3#####", x=240, y=20, bx=-15, by=-3, w=18, h=15),
+    ]
+    d = _dossier(records)
+    by_code = {c.type_code: c for c in d.components}
+    expected = {
+        "5001": {("1", (0, 0)), ("3", (6, 0)), ("2", (0, 12)), ("4", (6, 12))},
+        "5002": {("1", (0, 0)), ("3", (6, 0)), ("2", (0, 12)), ("4", (6, 12))},
+        "5008": {("1", (0, 0)), ("3", (6, 0)), ("5", (12, 0)),
+                 ("2", (0, 12)), ("4", (6, 12)), ("6", (12, 12))},
+        "6011": {("1", (0, 0)), ("3", (6, 0)), ("2", (0, 21)), ("4", (6, 21))},
+        "6017": {("N", (-6, 0)), ("1", (6, 0)), ("3", (18, 0)), ("5", (30, 0)),
+                 ("2", (6, 54)), ("4", (18, 54)), ("6", (30, 54))},
+        "7018": {("A1", (39, 3)), ("A2", (39, 69)), ("1", (9, 0)), ("2", (9, 72)),
+                 ("3", (21, 0)), ("4", (21, 72)), ("5", (33, 0)), ("6", (33, 72))},
+        "8100": {(".1", (6, 0)), (".3", (15, 0)), (".2", (6, 27)), (".4", (15, 27))},
+        "9041": {("L1", (0, 0)), ("L2", (6, 0)), ("L3", (12, 0))},
+    }
+    for code, pins in expected.items():
+        got = {(name, (dx, dy)) for dx, dy, name in component_pins(by_code[code])}
+        assert got == pins, code

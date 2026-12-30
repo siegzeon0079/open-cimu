@@ -28,9 +28,10 @@ _BREAKER_POLES = {
     "6008": 2,
     "6009": 3,
     "6010": 1,
+    "6011": 2,
 }
 # thermal-magnetic trip variants (small trip box on the mechanical link)
-_THERMAL_BREAKERS = frozenset({"6008", "6009", "6010"})
+_THERMAL_BREAKERS = frozenset({"6008", "6009", "6010", "6011"})
 # 3-wire proximity sensors (extra supply pin beside the signal pair)
 _SENSOR_3WIRE = frozenset({"7501", "7513"})
 
@@ -311,10 +312,192 @@ def render_sensor(ctx, comp) -> None:
     _text(ctx, px + (26.0 if code in _SENSOR_3WIRE else 14.0), mid + 4, comp.label, anchor="start")
 
 
+# ---------------------------------------------------------------------------
+# 2D panel units: molded-case breaker, contactor, control block, monitor
+# ---------------------------------------------------------------------------
+
+def render_panel_breaker(ctx, comp) -> None:
+    """3P+N molded-case circuit breaker 2D panel unit (6017).
+
+    Draws the molded-case enclosure with the neutral tap at dx=-6 on the top
+    row and three switched phase poles at dx=6/18/30 between the top/bottom
+    terminal rows (dy=0/54), including IEC trip crosses and a dashed link.
+    """
+    py = ctx.px(comp.x, comp.y)[1]
+    names = _pin_names(comp)
+    y_bot = ctx.px(comp.x, comp.y + 54.0)[1]
+    mid = (py + y_bot) / 2.0
+    x0 = ctx.px(comp.x - 12.0, comp.y)[0]
+    x1 = ctx.px(comp.x + 33.0, comp.y)[0]
+    ctx.add(
+        f'<rect x="{x0:.1f}" y="{py:.1f}" width="{x1 - x0:.1f}" '
+        f'height="{y_bot - py:.1f}" rx="3" class="sym" fill="none"/>'
+    )
+    nx = ctx.px(comp.x - 6.0, comp.y)[0]
+    _pin(ctx, nx, py)
+    ctx.add(f'<line x1="{nx:.1f}" y1="{py:.1f}" x2="{nx:.1f}" y2="{mid + 10:.1f}" class="sym"/>')
+    _text(ctx, nx - 4, py + 3, names[1] if len(names) > 1 and names[1] else "N",
+          cls="pin-lbl", size=9.5, anchor="end", weight=500)
+    xs = []
+    for k, dx in enumerate((6.0, 18.0, 30.0)):
+        sx = ctx.px(comp.x + dx, comp.y)[0]
+        xs.append(sx)
+        ctx.add(f'<line x1="{sx:.1f}" y1="{py:.1f}" x2="{sx:.1f}" y2="{mid - 8:.1f}" class="sym"/>')
+        ctx.add(
+            f'<line x1="{sx - 3:.1f}" y1="{mid - 11:.1f}" x2="{sx + 3:.1f}" '
+            f'y2="{mid - 5:.1f}" class="sym"/>'
+        )
+        ctx.add(
+            f'<line x1="{sx - 3:.1f}" y1="{mid - 5:.1f}" x2="{sx + 3:.1f}" '
+            f'y2="{mid - 11:.1f}" class="sym"/>'
+        )
+        ctx.add(
+            f'<line x1="{sx:.1f}" y1="{mid + 8:.1f}" x2="{sx - 6:.1f}" '
+            f'y2="{mid - 6:.1f}" class="sym"/>'
+        )
+        ctx.add(f'<line x1="{sx:.1f}" y1="{mid + 8:.1f}" x2="{sx:.1f}" y2="{y_bot:.1f}" class="sym"/>')
+        _pin(ctx, sx, py)
+        _pin(ctx, sx, y_bot)
+        if len(names) > 2 + k and names[2 + k]:
+            _text(ctx, sx - 4, py + 3, names[2 + k], cls="pin-lbl", size=9.5, anchor="end", weight=500)
+        if len(names) > 5 + k and names[5 + k]:
+            _text(ctx, sx - 4, y_bot - 4, names[5 + k], cls="pin-lbl", size=9.5, anchor="end", weight=500)
+    link_x1 = xs[-1] + 14.0
+    ctx.add(f'<line x1="{xs[0]:.1f}" y1="{mid:.1f}" x2="{link_x1:.1f}" y2="{mid:.1f}" class="act"/>')
+    ctx.add(
+        f'<rect x="{xs[-1] + 5:.1f}" y="{mid - 3:.1f}" width="9" height="6" '
+        f'rx="0" class="sym" fill="none"/>'
+    )
+    _text(ctx, link_x1 + 8, mid + 4, comp.label, anchor="start")
+
+
+def render_contactor_panel(ctx, comp) -> None:
+    """3-pole contactor 2D pictorial panel unit (7018).
+
+    Draws a framed panel body with three main NO contact poles at dx=9/21/33
+    (rows dy=0/72), a dashed mechanical link, and the coil terminals A1/A2 on
+    the right side at dx=39 (dy=3/69) feeding a vertical coil box.
+    """
+    py = ctx.px(comp.x, comp.y)[1]
+    names = _pin_names(comp)
+    y_bot = ctx.px(comp.x, comp.y + 72.0)[1]
+    mid = (py + y_bot) / 2.0
+    x0 = ctx.px(comp.x - 12.0, comp.y)[0]
+    x1 = ctx.px(comp.x + 33.0, comp.y)[0]
+    ctx.add(
+        f'<rect x="{x0:.1f}" y="{py:.1f}" width="{x1 - x0:.1f}" '
+        f'height="{y_bot - py:.1f}" rx="3" class="sym" fill="none"/>'
+    )
+    xs = []
+    for k, dx in enumerate((9.0, 21.0, 33.0)):
+        sx = ctx.px(comp.x + dx, comp.y)[0]
+        xs.append(sx)
+        ctx.add(f'<line x1="{sx:.1f}" y1="{py:.1f}" x2="{sx:.1f}" y2="{mid - 8:.1f}" class="sym"/>')
+        ctx.add(f'<line x1="{sx:.1f}" y1="{mid + 8:.1f}" x2="{sx:.1f}" y2="{y_bot:.1f}" class="sym"/>')
+        ctx.add(
+            f'<line x1="{sx:.1f}" y1="{mid + 8:.1f}" x2="{sx - 7:.1f}" '
+            f'y2="{mid - 8:.1f}" class="sym"/>'
+        )
+        _pin(ctx, sx, py)
+        _pin(ctx, sx, y_bot)
+        if len(names) > 3 + 2 * k and names[3 + 2 * k]:
+            _text(ctx, sx + 4, py + 3, names[3 + 2 * k], cls="pin-lbl", size=9.5, anchor="start", weight=500)
+        if len(names) > 4 + 2 * k and names[4 + 2 * k]:
+            _text(ctx, sx + 4, y_bot - 4, names[4 + 2 * k], cls="pin-lbl", size=9.5, anchor="start", weight=500)
+    ctx.add(f'<line x1="{xs[0]:.1f}" y1="{mid:.1f}" x2="{xs[-1]:.1f}" y2="{mid:.1f}" class="act"/>')
+    cx = ctx.px(comp.x + 39.0, comp.y)[0]
+    a1_y = ctx.px(comp.x + 39.0, comp.y + 3.0)[1]
+    a2_y = ctx.px(comp.x + 39.0, comp.y + 69.0)[1]
+    ctx.add(f'<line x1="{cx:.1f}" y1="{a1_y:.1f}" x2="{cx:.1f}" y2="{mid - 9:.1f}" class="sym"/>')
+    ctx.add(f'<line x1="{cx:.1f}" y1="{mid + 9:.1f}" x2="{cx:.1f}" y2="{a2_y:.1f}" class="sym"/>')
+    ctx.add(
+        f'<rect x="{cx - 5:.1f}" y="{mid - 9:.1f}" width="10" height="18" '
+        f'rx="0" class="sym" fill="none"/>'
+    )
+    _pin(ctx, cx, a1_y)
+    _pin(ctx, cx, a2_y)
+    if len(names) > 1 and names[1]:
+        _text(ctx, cx - 4, a1_y + 3, names[1], cls="pin-lbl", size=9.5, anchor="end", weight=500)
+    if len(names) > 2 and names[2]:
+        _text(ctx, cx - 4, a2_y - 4, names[2], cls="pin-lbl", size=9.5, anchor="end", weight=500)
+    _text(ctx, x0, py - 6, comp.label, anchor="start")
+
+
+def render_control_block(ctx, comp) -> None:
+    """2D pictorial pushbutton / control block (8100).
+
+    Left column terminals .1/.2 at dx=6 form the NC contact, right column
+    .3/.4 at dx=15 form the NO contact; a panel actuator on the left gangs
+    both blades with a dashed mechanical link.
+    """
+    py = ctx.px(comp.x, comp.y)[1]
+    names = _pin_names(comp)
+    y_bot = ctx.px(comp.x, comp.y + 27.0)[1]
+    mid = (py + y_bot) / 2.0
+    x_left = ctx.px(comp.x + 6.0, comp.y)[0]
+    x_right = ctx.px(comp.x + 15.0, comp.y)[0]
+    body_x0 = ctx.px(comp.x - 18.0, comp.y)[0]
+    body_x1 = ctx.px(comp.x + 2.0, comp.y)[0]
+    ctx.add(
+        f'<rect x="{body_x0:.1f}" y="{py:.1f}" width="{body_x1 - body_x0:.1f}" '
+        f'height="{y_bot - py:.1f}" rx="3" class="sym" fill="none"/>'
+    )
+    _contact_v(ctx, x_left, py, y_bot, nc=True)
+    _contact_v(ctx, x_right, py, y_bot, nc=False)
+    acx = (body_x0 + body_x1) / 2.0
+    ctx.add(f'<circle cx="{acx:.1f}" cy="{mid:.1f}" r="16" class="sym" fill="none"/>')
+    ctx.add(f'<circle cx="{acx:.1f}" cy="{mid:.1f}" r="5" class="pin-dot"/>')
+    ctx.add(f'<line x1="{acx + 16:.1f}" y1="{mid:.1f}" x2="{x_right:.1f}" y2="{mid:.1f}" class="act"/>')
+    for sx in (x_left, x_right):
+        _pin(ctx, sx, py)
+        _pin(ctx, sx, y_bot)
+    labels = (
+        (x_left - 4, py - 5, names[1] if len(names) > 1 else ".1", "end"),
+        (x_right + 4, py - 5, names[2] if len(names) > 2 else ".3", "start"),
+        (x_left - 4, y_bot + 11, names[3] if len(names) > 3 else ".2", "end"),
+        (x_right + 4, y_bot + 11, names[4] if len(names) > 4 else ".4", "start"),
+    )
+    for tx, ty, label, anchor in labels:
+        if label:
+            _text(ctx, tx, ty, label, cls="pin-lbl", size=9.5, anchor=anchor, weight=500)
+    _text(ctx, acx, py - 5, comp.label)
+
+
+def render_phase_monitor(ctx, comp) -> None:
+    """Phase-failure relay / voltage monitor (9041, RFF).
+
+    Compact monitor body with three top-row phase-sense terminals L1/L2/L3
+    at dx=0/6/12 leading into three phase indicator circles.
+    """
+    py = ctx.px(comp.x, comp.y)[1]
+    names = _pin_names(comp)
+    y_top = ctx.px(comp.x, comp.y + 2.0)[1]
+    y_bot = ctx.px(comp.x, comp.y + 12.0)[1]
+    x0 = ctx.px(comp.x - 12.0, comp.y)[0]
+    x1 = ctx.px(comp.x + 15.0, comp.y)[0]
+    ctx.add(
+        f'<rect x="{x0:.1f}" y="{y_top:.1f}" width="{x1 - x0:.1f}" '
+        f'height="{y_bot - y_top:.1f}" rx="2" class="sym" fill="none"/>'
+    )
+    mid = (y_top + y_bot) / 2.0
+    for k, dx in enumerate((0.0, 6.0, 12.0)):
+        sx = ctx.px(comp.x + dx, comp.y)[0]
+        ctx.add(f'<line x1="{sx:.1f}" y1="{py:.1f}" x2="{sx:.1f}" y2="{y_top:.1f}" class="sym"/>')
+        ctx.add(f'<circle cx="{sx:.1f}" cy="{mid:.1f}" r="3" class="sym" fill="none"/>')
+        _pin(ctx, sx, py)
+        if len(names) > 1 + k and names[1 + k]:
+            _text(ctx, sx, py - 5, names[1 + k], cls="pin-lbl", size=9.5, weight=500)
+    _text(ctx, x1 + 8, mid + 4, comp.label, anchor="start")
+
+
 __all__ = [
     "render_breaker",
     "render_changeover",
+    "render_contactor_panel",
+    "render_control_block",
+    "render_panel_breaker",
     "render_panel_button",
+    "render_phase_monitor",
     "render_sensor",
     "render_transformer_psu",
 ]
