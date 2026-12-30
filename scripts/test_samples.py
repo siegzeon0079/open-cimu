@@ -95,6 +95,7 @@ def main() -> int:
                     p
                     for p in root.rglob("*")
                     if p.is_file()
+                    and "_review_queue" not in p.parts
                     and (p.suffix == "" or p.suffix.lower() in (".cad", ".zip"))
                 )
             )

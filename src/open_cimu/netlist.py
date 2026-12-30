@@ -183,6 +183,7 @@ PIN_OFFSETS: dict[str, list[tuple[float, float, str]]] = {
 
 CYLINDER_CODES = {"10500", "10501"}
 PLC_CODES = {"10202", "10203"}
+AUX_CONTACT_CODES = {"7000", "7001", "7004", "7005", "7008", "7009"}
 
 # Rail pin name -> net naming / wire color semantics
 RAIL_PIN_NAMES = {"L", "N", "+24V", "0V", "+", "-", "PE"}
@@ -292,6 +293,23 @@ def component_pins(comp: CadComponent) -> list[tuple[float, float, str]]:
             and pins[1][1] == 12
             and comp.by <= -12.0
             and comp.bx + comp.w < 0
+        ):
+            return [
+                (0.0, 0.0, pins[0][2]),
+                (comp.bx + comp.w, 0.0, pins[1][2]),
+            ]
+        # Rotated horizontal auxiliary/timer contacts (bbox centered on the
+        # wire axis with the glyph extending right of the anchor): the second
+        # terminal sits on the right edge at bx + w instead of (0, 12).
+        if (
+            len(pins) == 2
+            and pins[0][0] == 0
+            and pins[0][1] == 0
+            and pins[1][0] == 0
+            and pins[1][1] == 12
+            and comp.type_code in AUX_CONTACT_CODES
+            and comp.by <= -6.0
+            and comp.bx + comp.w > 0
         ):
             return [
                 (0.0, 0.0, pins[0][2]),
