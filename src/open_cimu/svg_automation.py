@@ -359,6 +359,57 @@ def _render_plc_module(ctx, comp) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Terminal / connector markers (4003/4004/4011/4012)
+# ---------------------------------------------------------------------------
+
+def _render_terminal_marker(ctx, comp) -> None:
+    """Compact terminal / connector markers verified on the local corpus.
+
+    ``4012`` is a wire-end terminal label marker (anchor at the wire point,
+    compact circle + label). ``4011`` is a vertical 2-pin terminal block /
+    connector with pins at ``(0, 0)`` and ``(0, 12)``. ``4003``/``4004`` are
+    the half-width and square connector markers; both draw their verified
+    small body box with the terminal number.
+    """
+    code = comp.type_code
+    px, py = ctx.px(comp.x, comp.y)
+    if code == "4002":
+        qx, qy = ctx.px(comp.x2, comp.y2)
+        ctx.add(
+            f'<line x1="{px:.1f}" y1="{py:.1f}" x2="{qx:.1f}" y2="{qy:.1f}" '
+            f'class="wire"/>'
+        )
+        return
+    if code == "4012":
+        ctx.add(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="2.4" class="sym" fill="none"/>')
+        _text(ctx, px - 5, py + 3.5, comp.label, cls="pin-lbl", size=9.5, anchor="end", weight=500)
+        return
+    if code == "4011":
+        y2 = ctx.px(comp.x, comp.y + 12.0)[1]
+        ctx.add(
+            f'<rect x="{px - 8:.1f}" y="{py:.1f}" width="16" height="{y2 - py:.1f}" '
+            f'rx="0" class="sym" fill="none"/>'
+        )
+        _pin(ctx, px, py)
+        _pin(ctx, px, y2)
+        _text(ctx, px, (py + y2) / 2.0 + 3.5, comp.label, cls="pin-lbl", size=9.5, weight=500)
+        return
+    x0, y0, x1, y1 = comp.box()
+    bx0, by0 = ctx.px(x0, y0)
+    bx1, by1 = ctx.px(x1, y1)
+    _sym_rect(ctx, bx0, by0, bx1, by1)
+    _text(
+        ctx,
+        (bx0 + bx1) / 2.0,
+        (by0 + by1) / 2.0 + 3.5,
+        comp.label,
+        cls="pin-lbl",
+        size=9.0,
+        weight=500,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
 
@@ -377,6 +428,11 @@ _HANDLERS = {
     "10103": _render_grafcet_action,
     "10106": _render_grafcet_link_node,
     "10108": _render_grafcet_tag_marker,
+    "4002": _render_terminal_marker,
+    "4003": _render_terminal_marker,
+    "4004": _render_terminal_marker,
+    "4011": _render_terminal_marker,
+    "4012": _render_terminal_marker,
     "10204": _render_plc_terminal_strip,
     "10205": _render_plc_terminal_strip,
     "10206": _render_plc_module,

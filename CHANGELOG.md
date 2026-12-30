@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.14] - 2026-12-29
+
+### Added
+- **5 Verified Terminal / Connector Marker Codes (122 -> 127):** The type-code catalog grows with corpus-verified `4002` (connector bridge/link line marker preserving real `x2`/`y2` endpoints), `4003`/`4004` connector markers, `4011` 2-pin terminal block/connector (exact pins `(0, 0)` and `(0, 12)`), and `4012` wire-end terminal label marker. `4012` renders as a compact circle + terminal label (`Y1`, `13`, `A1`, ...) with no `#4012` dashed fallback box; `4002`/`4003`/`4004`/`4011` render cleanly per verified corpus geometry. Passive terminal markers are excluded from `floating_pin`. Corpus unmapped-code warnings drop 66 -> 33 (16 in `Relé de interface Weg.cad`, 17 in `Arranque_1.cad`) with no new parse or lint warnings.
+
+### Fixed
+- **Defensive Left-Edge `viewBox` Padding:** Negative-x schematic content that would fall left of the `0`-origin viewBox now expands `viewBox` `min_x` with a 6-unit left pad, while fitting sheets keep their exact declared SVG output byte-for-byte. Verified the 16 pneumatic `(A+B+)` files: their negative `x2=-336` / `y2=-21` cylinder drag residue is already ignored by the parser, so emitted geometry stays within bounds.
+
+### Changed
+- Version bumped to `0.9.14`.
+
 ## [0.9.13] - 2026-12-29
 
 ### Fixed

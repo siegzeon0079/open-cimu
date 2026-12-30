@@ -445,6 +445,78 @@ def test_latching_project_renders() -> None:
 
 
 # ---------------------------------------------------------------------------
+# v0.9.14 terminal markers + left-edge viewBox padding
+# ---------------------------------------------------------------------------
+
+def test_svg_terminal_marker_4012_renders_label_without_fallback() -> None:
+    """v0.9.14: 4012 terminal markers render a compact circle + label
+    (Y1/13) and never the `#4012` dashed fallback box."""
+    records = [
+        component(1, "4012", label="Y1", extra="#########", x=150, y=132,
+                  bx=-12, by=-3, w=3, h=3),
+        component(2, "4012", label="13", extra="#########", x=189, y=132,
+                  bx=-12, by=-3, w=3, h=3),
+    ]
+    dossier, svg = _svg(records, width=279, height=210)
+    ET.fromstring(svg)
+    assert ">Y1<" in svg and ">13<" in svg
+    assert "#4012" not in svg
+    assert 'class="fallback"' not in svg
+    assert 'class="sym"' in svg
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+
+
+def test_svg_terminal_connector_markers_render_without_fallback() -> None:
+    """v0.9.14: 4002/4003/4004/4011 companion markers map cleanly —
+    4002 preserves its verified x2/y2 link endpoints, and 4002/4003/4004/4011
+    draw terminal/connector geometry with labels and no fallback box."""
+    records = [
+        component(1, "4011", label="1", extra="#########", x=153, y=219,
+                  bx=-12, by=-3, w=6, h=15),
+        component(2, "4004", label="1", extra="#########", x=153, y=237,
+                  bx=-3, by=-3, w=6, h=6),
+        component(3, "4003", label="3", extra="#########", x=165, y=237,
+                  bx=-6, by=-3, w=3, h=6),
+        component(4, "4002", extra="##########", x=156, y=240, x2=162, y2=240, net1=1),
+    ]
+    dossier, svg = _svg(records, width=279, height=210)
+    ET.fromstring(svg)
+    assert 'class="fallback"' not in svg
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+    assert not [f for f in dossier.findings if f.code == "floating_pin"]
+    # 4002 is a terminal-family link marker with both verified endpoints kept
+    link = next(c for c in dossier.components if c.type_code == "4002")
+    assert (link.x, link.y, link.x2, link.y2) == (156.0, 240.0, 162.0, 240.0)
+    assert link.family == "terminal"
+    # labels render on the 4011/4003/4004 connector markers and 4002 draws a line
+    assert ">1<" in svg and ">3<" in svg
+    assert '<line x1="' in svg and 'class="wire"' in svg
+
+
+def test_svg_negative_x_content_expands_viewbox_left() -> None:
+    """v0.9.14: negative-x content that would clip at the 0-origin viewBox
+    expands `viewBox` min_x with a 6-unit left pad; fitting sheets keep their
+    exact declared geometry byte-for-byte."""
+    _, fitting = _svg([component(1, "10050", label="K1", x=30, y=10)])
+    fit_root = ET.fromstring(fitting)
+    assert fit_root.attrib["viewBox"].startswith("0 0 ")
+    assert float(fit_root.attrib["width"]) == 400 * 4 + 32
+    assert float(fit_root.attrib["height"]) == 400 * 4 + 32 + 44
+
+    records = [wire(1, x=-10, y=20, x2=30, y2=20, net=1)]
+    _, svg = _svg(records, width=279, height=210)
+    root = ET.fromstring(svg)
+    vb = [float(v) for v in root.attrib["viewBox"].split()]
+    assert vb[0] < 0  # viewBox min_x shifted left to include negative content
+    assert vb[1] == 0.0
+    assert vb[2] == float(root.attrib["width"])
+    base_right = 279 * 4 + 32
+    assert abs((vb[0] + vb[2]) - base_right) < 1e-6  # right edge unchanged
+    assert vb[2] > base_right  # expanded viewport width
+    assert float(root.attrib["height"]) == 210 * 4 + 32 + 44  # y axis untouched
+
+
+# ---------------------------------------------------------------------------
 # v0.9.12 visual fixes + automation glyph families
 # ---------------------------------------------------------------------------
 

@@ -18,7 +18,7 @@ and ends at the next token ``j >= i+2`` containing ``#`` (``net2#extra``).
 
 Verified geometry contract (22-file corpus, 4,183 records, 100% exact parse):
 ``bx, by`` are relative offsets from ``(x, y)``; non-wire ``(x2, y2)`` is
-stale drag residue (always ignored); two real files carry stale record bytes
+stale drag residue (always ignored, except the ``4002`` connector link line); two real files carry stale record bytes
 after the first ``***$$$&&&`` terminator (always split on the FIRST ``$$$`` /
 ``&&&``); wire codes carry AC/DC/PE roles (4000 L, 4009 N, 4018 +/signal,
 4019 -, 4010 PE, 4001 junction dot). Every parsed record receives a unique
@@ -41,7 +41,7 @@ from open_cimu.model import (
 from open_cimu.netlist import extract_netlist
 
 # ---------------------------------------------------------------------------
-# Verified type-code catalog (122 codes, clean-room from corpus analysis)
+# Verified type-code catalog (127 codes, clean-room from corpus analysis)
 # ---------------------------------------------------------------------------
 
 # code -> (family, description)
@@ -81,8 +81,13 @@ TYPE_CATALOG: dict[str, tuple[str, str]] = {
     "3014": ("rail", "DC Power Supply (+PE)"),
     "4000": ("wire", "AC phase (L) wire"),
     "4001": ("junction", "Junction dot (connection node)"),
+    "4002": ("terminal", "Connector bridge / link line marker"),
+    "4003": ("terminal", "Terminal / connector marker (left)"),
+    "4004": ("terminal", "Terminal / connector marker"),
     "4009": ("wire", "AC neutral (N) wire"),
     "4010": ("wire", "Protective earth (PE) wire"),
+    "4011": ("terminal", "2-Pin terminal block / connector"),
+    "4012": ("terminal", "Terminal label marker"),
     "4018": ("wire", "DC positive / signal / ladder wire"),
     "4019": ("wire", "DC negative wire"),
     "5000": ("protection", "1-Pole Fuse"),
@@ -340,6 +345,7 @@ def parse_record(tokens: list[str], idx: int = 0) -> CadComponent | CadWire:
     else:
         flags = tokens[2:10]
         x, y = _to_float(tokens[10]), _to_float(tokens[11])
+        x2, y2 = _to_float(tokens[12]), _to_float(tokens[13])
         bx, by = _to_float(tokens[14]), _to_float(tokens[15])
         w, h = _to_float(tokens[16]), _to_float(tokens[17])
         net1 = _to_int(tokens[23]) if n > 23 else 0
@@ -365,6 +371,9 @@ def parse_record(tokens: list[str], idx: int = 0) -> CadComponent | CadWire:
         elif type_code in PLC_CODES:
             params = {"ip": tail}
 
+    # Non-wire (x2, y2) is stale drag residue — always ignored, except for
+    # the 4002 connector link-line marker whose x2/y2 are real segment ends.
+    keep_x2 = type_code == "4002"
     return CadComponent(
         idx=idx,
         rec_id=rec_id,
@@ -374,8 +383,8 @@ def parse_record(tokens: list[str], idx: int = 0) -> CadComponent | CadWire:
         flags=flags,
         x=x,
         y=y,
-        x2=0.0,  # non-wire (x2, y2) is stale drag residue — always ignored
-        y2=0.0,
+        x2=x2 if keep_x2 else 0.0,
+        y2=y2 if keep_x2 else 0.0,
         bx=bx,
         by=by,
         w=w,

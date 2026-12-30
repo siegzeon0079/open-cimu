@@ -157,6 +157,8 @@ PIN_OFFSETS: dict[str, list[tuple[float, float, str]]] = {
         (0, 0, "U1"), (6, 0, "V1"), (12, 0, "W1"), (18, 0, "PE"),
         (0, 24, "K"), (6, 24, "L"), (12, 24, "M"),
     ],
+    # Terminal block / connector 4011: top pin at anchor, bottom pin 12 units down
+    "4011": [(0, 0, "1"), (0, 12, "2")],
     # PLC terminal strips: input pin at anchor, output terminal at bottom
     "10204": [(0, 0, "1")],
     "10205": [(0, 24, "1")],

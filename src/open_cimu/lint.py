@@ -323,7 +323,7 @@ def solenoid_shared_across_cylinders(ctx: LintContext) -> list[LintFinding]:
     return findings
 
 
-FLOATING_PIN_SKIP_FAMILIES = frozenset({"graphic", "annotation", "marker", "grafcet"})
+FLOATING_PIN_SKIP_FAMILIES = frozenset({"graphic", "annotation", "marker", "grafcet", "terminal"})
 FLOATING_PIN_SKIP_CODES = frozenset({"20000", "1", "2", "6", "8", "8023"})
 
 

@@ -17,7 +17,8 @@ EXPECTED_CODES = {
     "2000", "2001", "2006", "2008",
     "3000", "3001", "3002", "3003", "3004", "3005", "3007",
     "3008", "3009", "3010", "3011", "3012", "3013", "3014",
-    "4000", "4001", "4009", "4010", "4018", "4019",
+    "4000", "4001", "4002", "4003", "4004", "4009", "4010", "4011", "4012",
+    "4018", "4019",
     "5000", "5003",
     "6000", "6001", "6002", "6003", "6006", "6007", "6008", "6009", "6010",
     "7000", "7001", "7004", "7005", "7006", "7007", "7008", "7009",
@@ -35,9 +36,9 @@ EXPECTED_CODES = {
 }
 
 
-def test_catalog_has_all_122_verified_codes() -> None:
+def test_catalog_has_all_127_verified_codes() -> None:
     assert set(TYPE_CATALOG) == EXPECTED_CODES
-    assert len(TYPE_CATALOG) == 122
+    assert len(TYPE_CATALOG) == 127
 
 
 def test_tokenize_variable_length_records() -> None:
