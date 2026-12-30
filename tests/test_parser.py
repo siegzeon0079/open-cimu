@@ -13,7 +13,7 @@ from open_cimu.parser_cad import (
 
 EXPECTED_CODES = {
     "1", "2", "3", "4", "5", "6", "8", "20000",
-    "1000", "1001", "1002",
+    "1000", "1001", "1002", "1003", "1004", "1006", "1007",
     "2000", "2001", "2006", "2008",
     "3000", "3001", "3002", "3003", "3004", "3005", "3007",
     "3008", "3009", "3010", "3011", "3012", "3013", "3014",
@@ -26,15 +26,18 @@ EXPECTED_CODES = {
     "8014", "8016", "8017", "8018", "8023",
     "9000", "9003", "9004", "9005", "9008", "9009", "9013",
     "10000", "10010",
-    "10050", "10051", "10060", "10061", "10062", "10066",
-    "10202", "10203",
+    "10050", "10051", "10060", "10061", "10062", "10063", "10066", "10067",
+    "10068", "10069",
+    "10100", "10101", "10102", "10103", "10106", "10108",
+    "10202", "10203", "10204", "10205", "10206",
     "10500", "10501",
+    "1051", "1052", "1053", "1054", "1055", "1057", "1058", "1061",
 }
 
 
-def test_catalog_has_all_97_verified_codes() -> None:
+def test_catalog_has_all_122_verified_codes() -> None:
     assert set(TYPE_CATALOG) == EXPECTED_CODES
-    assert len(TYPE_CATALOG) == 97
+    assert len(TYPE_CATALOG) == 122
 
 
 def test_tokenize_variable_length_records() -> None:
@@ -204,6 +207,64 @@ def test_ton_timer_metadata() -> None:
     assert comp.pin_labels[:6] == ["", "IN", "Q", "0", "3", ""]
     assert comp.params == {"in": "IN", "q": "Q", "time_base": "0", "preset": "3"}
     assert comp.family == "ladder"
+
+
+def test_ladder_timer_10068_metadata() -> None:
+    """Verified against the tank-control corpus record 279 (T1, preset 3/5)."""
+    stream = build_stream(
+        [component(1, "10068", label="T1", extra="##IN#Q#3#5####", x=381, y=105, bx=-3, by=-9, w=21, h=15)]
+    )
+    dossier = parse_stream("t10068.cad", stream)
+    comp = dossier.components[0]
+    assert comp.mapped is True
+    assert comp.family == "ladder"
+    assert comp.params == {"in": "IN", "q": "Q", "time_base": "3", "preset": "5"}
+
+
+def test_ladder_counter_10063_metadata() -> None:
+    stream = build_stream(
+        [component(1, "10063", label="C1", extra="##R#C#D#Q#5#0##", x=321, y=105, bx=-3, by=-9, w=21, h=21)]
+    )
+    dossier = parse_stream("ct.cad", stream)
+    comp = dossier.components[0]
+    assert comp.family == "ladder"
+    assert comp.params == {"r": "R", "c": "C", "d": "D", "q": "Q", "preset": "5", "accum": "0"}
+
+
+def test_grafcet_and_plc_strip_families() -> None:
+    stream = build_stream(
+        [
+            component(1, "10100", label="0", extra="#########", x=21, y=42, bx=-6, by=-3, w=12, h=15),
+            component(2, "10102", label="", extra="#########", x=21, y=54, bx=-6, by=-3, w=24, h=9, tail="START"),
+            component(3, "10204", label="I0.1", extra="#########", x=57, y=75, bx=-12, by=-3, w=12, h=27),
+            component(4, "10205", label="Q0.1", extra="#########", x=57, y=111, bx=-12, by=-3, w=12, h=27),
+            component(5, "10206", label="-CLP", extra="#########", x=21, y=75, bx=-12, by=-3, w=30, h=27, tail="192.128.0.1"),
+        ]
+    )
+    dossier = parse_stream("fam.cad", stream)
+    by_code = {c.type_code: c for c in dossier.components}
+    assert by_code["10100"].family == "grafcet"
+    assert by_code["10102"].family == "grafcet"
+    assert by_code["10102"].tail_extra == "START"
+    assert by_code["10204"].family == "plc"
+    assert by_code["10206"].family == "plc"
+    assert by_code["10206"].params == {"ip": "192.128.0.1"}
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+
+
+def test_power_family_codes_map_cleanly() -> None:
+    stream = build_stream(
+        [
+            component(1, "1051", label="R", extra="##1#3#5#2#4#6##", x=189, y=99, bx=-12, by=-3, w=18, h=18),
+            component(2, "1052", label="AT", extra="##1#4#7#2#5#8#3#6#9#", x=1, y=60, bx=0, by=-12, w=-3, h=18),
+            component(3, "1061", label="-G", extra="##RA#RC#IN#V#+#+#AI#0V#", x=138, y=99, bx=-12, by=-3, w=39, h=36),
+        ]
+    )
+    dossier = parse_stream("power.cad", stream)
+    for comp in dossier.components:
+        assert comp.mapped is True
+        assert comp.family == "power"
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
 
 
 def test_plc_module_ip_in_tail() -> None:

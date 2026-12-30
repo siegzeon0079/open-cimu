@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.12] - 2026-12-29
+
+### Added
+- **25 Verified Automation Codes (97 -> 122):** The type-code catalog grows with codes verified against the local corpus: ladder timers and counter (`10067`/`10068`/`10069` IN/Q timer blocks with time base + preset subfields, `10063` R/C/D/Q counter with preset/accum), motors (`1003` 2-winding, `1004` wound-rotor K/L/M, `1006` DC/PM A1/A2, `1007` DC shunt with field F1/F2), power equipment (`1051` 3-phase resistor bank, `1052` 3-phase autotransformer, `1053`-`1055` generators, `1057`/`1058` DC generators/variators, `1061` drive controller with parameter tail), IEC 60848 GRAFCET elements (`10100` initial step, `10101` step, `10102` transition, `10103` action block, `10106` link node, `10108` tag marker), and extra PLC blocks (`10204` input strip I0.x, `10205` output strip Q0.x, `10206` generic -CLP module whose tail carries the IP address). Corpus unmapped-code warnings drop 174 -> 67 with zero new lint findings (six files lose one `floating_pin` warning each).
+- **Pure-Presentation `svg_automation.py`:** New presentation-only glyph module (imports nothing but `xml.sax.saxutils`, AST purity-tested) rendering IEC 61131-3 ladder timer/counter blocks (IN/Q pin tags, PT/TB presets, PV/CV counters), IEC 60617 rotating machines (M/G circle + current marker + terminal tag rows), power equipment, IEC 60848 GRAFCET double-square initial steps, steps, transition bars with condition text, action rectangles, and the generic PLC strips/module — dispatched cleanly from `render_svg.py` after the IEC 60617 glyphs.
+- **Ladder Timer `10068` Pin Contract:** exact verified pins `IN=(x, y)` / `Q=(x+15, y+6)` (same contract as the `10066` TON), wire-endpoint verified on the tank-control corpus record 279 (`x=381, y=105, bx=-3, by=-9, bw=21, bh=15`) and the Ativ rungs.
+- Version bumped to `0.9.12`.
+
+### Fixed
+- **`20000` `XXX` Placeholder Markers:** `XXX` (or empty) `20000` simulation markers no longer render their `<text>` AND are excluded from the sheet overflow bounds, so stray bottom-left `XXX` markers (e.g. at `(42, 486)`) no longer inflate the viewBox height; real marker labels still render.
+- **PLC Terminal Labels & Header/IP Placement:** wired `10202`/`10203` terminal labels (`I0.0..I0.5`, `Q0.0..Q0.7`, `L1/N/PE/L+/M/1M`) now render rotated -90 degrees vertically inside the top/bottom inner edges so 6-unit-spaced terminals never collide horizontally, and the module label + IP address (`192.128.000.001`) moved into the mid-body, well clear of both terminal label zones and the wires.
+- **Supply Rail Labels Above the Bar:** phase/rail labels on `3004`/`3005`/`3007`/`3011` supply bars (L1/L2/L3/PE, L1/L2/L3/N/PE) shifted cleanly above the rail bar so they never overlap the bus bar or the vertical phase wire stubs dropping below it.
+
 ## [0.9.11] - 2026-12-29
 
 ### Added

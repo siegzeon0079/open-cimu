@@ -442,3 +442,164 @@ def test_latching_project_renders() -> None:
     ET.fromstring(svg)
     for label in (">S1<", ">K1<", ">Q1<"):
         assert label in svg
+
+
+# ---------------------------------------------------------------------------
+# v0.9.12 visual fixes + automation glyph families
+# ---------------------------------------------------------------------------
+
+def test_svg_20000_xxx_marker_suppressed_from_text_and_bounds() -> None:
+    """v0.9.12: `20000` `XXX` placeholder markers render no text AND never
+    inflate the sheet overflow bounds (stray bottom-left XXX markers no
+    longer grow the viewBox height)."""
+    records = [
+        # stray XXX marker far below the 210-tall sheet (tank-control corpus
+        # has one at (42, 486))
+        component(1, "20000", label="XXX", extra="#########", x=42, y=486),
+        component(2, "20000", label="", extra="#########", x=60, y=480),
+    ]
+    _, svg = _svg(records, width=279, height=210)
+    root = ET.fromstring(svg)
+    assert ">XXX<" not in svg  # placeholder text suppressed
+    # no overflow: the sheet keeps its exact declared height
+    assert float(root.attrib["height"]) == 210 * 4 + 32 + 44
+    # a real annotation label still renders
+    _, svg2 = _svg([component(1, "20000", label="SIM", extra="#########", x=30, y=30)])
+    assert ">SIM<" in svg2
+
+
+def test_svg_plc_terminal_labels_rotated_with_ip_inside_body() -> None:
+    """v0.9.12: wired PLC terminal labels render rotated -90 vertically
+    inside the top/bottom edges, and the module label + IP address sit in
+    the mid-body, clear of both terminal label zones."""
+    records = [
+        component(1, "10203", label="PLC", extra="#########", x=60, y=40, bx=-3, by=-3, w=165, h=141,
+                  tail="192.128.000.001"),
+        # wires landing on the S7-1200 I0.0 (60+45, 40) and Q0.0 (60+87, 178)
+        wire(2, x=105, y=40, x2=105, y2=20, net=9),
+        wire(3, x=147, y=178, x2=147, y2=200, net=10),
+    ]
+    _, svg = _svg(records, width=279, height=210)
+    root = ET.fromstring(svg)
+    ns = "{http://www.w3.org/2000/svg}"
+    by0 = 44 + 16 + 4 * (40 - 3)
+    by1 = 44 + 16 + 4 * (40 - 3 + 141)
+    # terminal labels are rotated -90 about their inner-edge anchors
+    rotated = [t for t in root.iter(ns + "text") if (t.get("transform") or "").startswith("rotate(-90")]
+    texts = {t.text: t for t in rotated}
+    assert "I0.0" in texts and "Q0.0" in texts
+    assert all(by0 < float(t.attrib["y"]) < by1 for t in rotated)
+    # module label + IP inside the body, clear of the bottom terminal zone
+    all_texts = {t.text: t for t in root.iter(ns + "text")}
+    ip_y = float(all_texts["192.128.000.001"].attrib["y"])
+    lbl_y = float(all_texts["PLC"].attrib["y"])
+    assert by0 + 20 < lbl_y < ip_y < by1 - 24  # clear of bottom labels
+
+
+def test_svg_supply_bar_phase_labels_sit_above_the_bar() -> None:
+    """v0.9.12: `3005`/`3011` phase labels (L1/L2/L3/PE) sit cleanly above
+    the rail bar so they never overlap the bus bar or vertical phase stubs."""
+    records = [
+        component(1, "3005", label="-X", extra="#########", x=30, y=60, bx=-12, by=-9, w=24, h=3),
+        component(2, "3011", label="-X", extra="#########", x=120, y=60, bx=-12, by=-9, w=24, h=3),
+    ]
+    _, svg = _svg(records, width=279, height=210)
+    root = ET.fromstring(svg)
+    ns = "{http://www.w3.org/2000/svg}"
+    # rail bar at y = py - 4 with 8px height; labels at py - 12 (above it)
+    py = 44 + 16 + 4 * 60
+    bars = [
+        r for r in root.iter(ns + "rect")
+        if r.get("class") == "sym" and float(r.get("y")) == py - 4
+    ]
+    assert len(bars) == 2  # 3005 + 3011 supply bars
+    for name in ("L1", "L2", "L3", "PE"):
+        labels = [t for t in root.iter(ns + "text") if t.text == name]
+        assert labels, name
+        for t in labels:
+            assert float(t.attrib["y"]) == py - 12  # above the bar, not below
+
+
+def test_svg_ladder_timer_10068_renders_in_q_and_preset() -> None:
+    """v0.9.12: ladder timer `10068` (verified tank-control record 279:
+    x=381, y=105, bx=-3, by=-9, bw=21, bh=15) renders its block name, IN/Q
+    pin tags, and preset parameters — never the `#10068` fallback box."""
+    records = [
+        component(1, "10068", label="T1", extra="##IN#Q#3#5####", x=381, y=105, bx=-3, by=-9, w=21, h=15),
+    ]
+    dossier, svg = _svg(records, width=279, height=210)
+    ET.fromstring(svg)
+    assert ">T1<" in svg  # block name displayed
+    assert ">IN<" in svg and ">Q<" in svg  # pin tags
+    assert ">PT=5 TB=3<" in svg  # preset parameters (e.g. 3, 5)
+    assert ">#10068<" not in svg  # never the unmapped-code fallback box
+    assert 'class="fallback"' not in svg
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+
+
+def test_svg_new_v0912_codes_render_clean_automation_glyphs() -> None:
+    """v0.9.12: representative records of every new catalog family (ladder
+    timers/counter, motors, power equipment, GRAFCET, extra PLC blocks)
+    render crisp glyphs — never the dashed fallback box — and parse as
+    mapped codes without unmapped-code lint warnings."""
+    records = [
+        component(1, "10067", label="T1", extra="##IN#Q#0#2####", x=30, y=10, bx=-3, by=-9, w=21, h=15),
+        component(2, "10069", label="T4", extra="##IN#Q#3#7#0#2,7#", x=70, y=10, bx=-3, by=-9, w=21, h=15),
+        component(3, "10063", label="C1", extra="##R#C#D#Q#5#0##", x=110, y=10, bx=-3, by=-9, w=21, h=21),
+        component(4, "1003", label="M1", extra="##U1#V1#W1#PE#U2#V2#W2#", x=30, y=60, bx=-12, by=-6, w=24, h=27),
+        component(5, "1004", label="M2", extra="##U1#V1#W1#PE#K#L#M#", x=90, y=60, bx=-12, by=-6, w=24, h=27),
+        component(6, "1006", label="M3", extra="##A1#A2#PE######", x=150, y=60, bx=-3, by=-12, w=24, h=15),
+        component(7, "1007", label="M4", extra="##A1#A2#PE#F1#F2##", x=210, y=60, bx=-3, by=-12, w=24, h=15),
+        component(8, "1051", label="RE", extra="##1#3#5#2#4#6##", x=270, y=60, bx=-12, by=-3, w=18, h=18),
+        component(9, "1052", label="AT", extra="##1#4#7#2#5#8#3#6#9#", x=330, y=60, bx=0, by=-12, w=-3, h=18),
+        component(10, "1053", label="G1", extra="##1#3#5#2#4#6#PE#", x=30, y=130, bx=-12, by=-3, w=21, h=27),
+        component(11, "1054", label="G2", extra="##L1#N#PE#U#V#W#PE#", x=90, y=130, bx=-12, by=-3, w=24, h=33),
+        component(12, "1055", label="G3", extra="##L1#L2#L3#PE#U#V#W#PE#", x=150, y=130, bx=-12, by=-3, w=24, h=33),
+        component(13, "1057", label="G4", extra="##L1#N#PE#M1#M2######", x=210, y=130, bx=-12, by=-3, w=18, h=33),
+        component(14, "1058", label="G5", extra="##L1#N#PE#M1#M2#F1#F2##", x=270, y=130, bx=-12, by=-3, w=24, h=33),
+        component(15, "1061", label="G6", extra="##RA#RC#IN#V#+#+#AI#0V#", x=330, y=130, bx=-12, by=-3, w=39, h=36, tail="50-230"),
+        component(16, "10100", label="0", extra="#########", x=30, y=200, bx=-6, by=-3, w=12, h=15),
+        component(17, "10101", label="1", extra="#########", x=30, y=230, bx=-6, by=-3, w=12, h=15),
+        component(18, "10102", label="", extra="#########", x=30, y=260, bx=-6, by=-3, w=24, h=9, tail="START"),
+        component(19, "10103", label="A+", extra="#########", x=80, y=200, bx=-3, by=-12, w=21, h=6),
+        component(20, "10106", label="", extra="#########", x=30, y=290),
+        component(21, "10108", label="1", extra="#########", x=80, y=230, bx=-3, by=-12, w=3, h=3),
+        component(22, "10204", label="I0.1", extra="#########", x=150, y=200, bx=-12, by=-3, w=12, h=27),
+        component(23, "10205", label="Q0.1", extra="#########", x=200, y=200, bx=-12, by=-3, w=12, h=27),
+        component(24, "10206", label="-CLP", extra="#########", x=150, y=250, bx=-12, by=-3, w=30, h=27, tail="192.128.0.1"),
+    ]
+    dossier, svg = _svg(records, width=500, height=400)
+    ET.fromstring(svg)
+    assert 'class="fallback"' not in svg
+    assert not [f for f in dossier.findings if f.code == "CIM001"]
+    # representative glyph content per family
+    for expect in (
+        ">T1<", ">IN<", ">Q<",  # ladder timers
+        ">C1<", ">PV=5 CV=0<",  # counter
+        ">M<", ">G<",  # motors / generators
+        ">0<", ">A+<", ">START<",  # GRAFCET step / action / transition
+        ">DI<", ">DQ<", ">PLC<", "192.128.0.1",  # extra PLC blocks
+        ">CTRL<",  # drive controller
+    ):
+        assert expect in svg, expect
+
+
+def test_svg_automation_module_is_pure_presentation() -> None:
+    """v0.9.12: the automation glyph module stays pure presentation — it
+    imports nothing but ``xml.sax.saxutils`` (plus ``__future__``), so no
+    solver, diagnostics, or cross-reference engines can leak into it."""
+    import ast
+    import inspect
+    from pathlib import Path
+
+    import open_cimu.svg_automation as automation_mod
+
+    src = Path(inspect.getsourcefile(automation_mod))
+    imported: set[str] = set()
+    for node in ast.walk(ast.parse(src.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module)
+    assert imported  # stdlib xml escaping only
+    assert imported <= {"__future__", "xml.sax.saxutils"}, imported
