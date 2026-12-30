@@ -4,7 +4,7 @@ Pure-Python offline inspector & ISA-101.01 visualizer for CADe_SIMU schematics a
 
 English | [Español](README.es.md)
 
-[![Version](https://img.shields.io/badge/version-v0.9.15-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.15)
+[![Version](https://img.shields.io/badge/version-v0.9.16-2563EB)](https://github.com/siegzeon0079/open-cimu/releases/tag/v0.9.16)
 [![CI](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml/badge.svg)](https://github.com/siegzeon0079/open-cimu/actions/workflows/ci.yml)
 [![Pages](https://github.com/siegzeon0079/open-cimu/actions/workflows/pages.yml/badge.svg)](https://siegzeon0079.github.io/open-cimu/)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
@@ -38,7 +38,7 @@ Live demo (synthetic English-only dossiers): <https://siegzeon0079.github.io/ope
 
 ## Supported Format Matrix
 
-| Format | Extension | Description | `v0.9.15` Status |
+| Format | Extension | Description | `v0.9.16` Status |
 | :--- | :--- | :--- | :--- |
 | **CADe_SIMU schematic** | `.cad` | Single-line cp1252 `CADe_SIMU*` stream | Full components, wires, nets, SVG, dossier |
 | **CADe_SIMU schematic** | *(none)* | Extensionless stream (magic-sniffed) | Full components, wires, nets, SVG, dossier |
@@ -50,7 +50,7 @@ Live demo (synthetic English-only dossiers): <https://siegzeon0079.github.io/ope
 
 ### Local CLI
 ```bash
-open-cimu --version                    # open-cimu 0.9.15
+open-cimu --version                    # open-cimu 0.9.16
 open-cimu inspect path/to/project.cad  # human summary (or extensionless file / .zip)
 open-cimu inspect path/to/project --json
 open-cimu report path/to/project.cad -o dossier.html --json-out project.json --csv-out bom.csv

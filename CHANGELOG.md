@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.16] - 2026-12-29
+
+### Added
+- **Final 8 Corpus-Verified Real-Schematic Codes (127 -> 135):** Added `5001`/`5002` (2-pole fuse / disconnect and fuse holder, pins `1/3/2/4`), `5008` (3-pole fuse holder, pins `1/3/5/2/4/6`), `6011` (2-pole thermal-magnetic breaker, span `21`), `6017` (3P+N molded-case breaker 2D panel unit, pins `N/1/3/5/2/4/6`), `7018` (3-pole contactor 2D pictorial panel unit, pins `A1/A2/1..6`), `8100` (2D pictorial pushbutton / control block, pins `.1/.3/.2/.4`), and `9041` (phase-failure relay / voltage monitor `RFF`, pins `L1/L2/L3`) with exact wire-endpoint verified offsets in `netlist.py` and crisp pure-presentation IEC / 2D-panel SVG glyphs. Corpus unmapped-code warnings drop `33 -> 24` — all remaining occurrences live only in the two `Simbologia` legend sheets — and `floating_pin` falls `327 -> 323` (`-4`) while genuinely unwired pins stay flagged.
+
+### Changed
+- Version bumped to `0.9.16`.
+
 ## [0.9.15] - 2026-12-29
 
 ### Fixed

@@ -5,6 +5,6 @@ from __future__ import annotations
 from open_cimu.analysis import analyze_dossier
 from open_cimu.model import ProjectDossier
 
-__version__ = "0.9.15"
+__version__ = "0.9.16"
 
 __all__ = ["ProjectDossier", "__version__", "analyze_dossier"]
