@@ -90,7 +90,14 @@ def main() -> int:
         if root.is_file():
             files.append(root)
         else:
-            files.extend(sorted(p for p in root.rglob("*") if p.is_file()))
+            files.extend(
+                sorted(
+                    p
+                    for p in root.rglob("*")
+                    if p.is_file()
+                    and (p.suffix == "" or p.suffix.lower() in (".cad", ".zip"))
+                )
+            )
     if not files:
         print("no sample files found")
         return 0

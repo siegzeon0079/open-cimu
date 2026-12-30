@@ -23,7 +23,10 @@ from open_cimu.model import (
 from open_cimu.netlist import PLC_CODES, component_pins
 
 # Structural rule code sets (verified type-code catalog families).
-RAIL_CODES = frozenset({"3000", "3001", "3003", "3008", "3009", "3010"})
+RAIL_CODES = frozenset({
+    "3000", "3001", "3002", "3003", "3004", "3005", "3007",
+    "3008", "3009", "3010", "3011", "3012", "3013", "3014",
+})
 COIL_AND_LOAD_CODES = frozenset({"10060", "10061", "10062", "9003", "9008", "1002"})
 FIELD_DEVICE_CODES = frozenset({"8000", "8004", "8008", "8012", "9003", "9008", "1002"})
 UNIQUE_TAG_CODES = frozenset(
@@ -320,12 +323,18 @@ def solenoid_shared_across_cylinders(ctx: LintContext) -> list[LintFinding]:
     return findings
 
 
+FLOATING_PIN_SKIP_FAMILIES = frozenset({"graphic", "annotation", "marker", "grafcet"})
+FLOATING_PIN_SKIP_CODES = frozenset({"20000", "1", "2", "6", "8", "8023"})
+
+
 def floating_pin(ctx: LintContext) -> list[LintFinding]:
     """Component pins wired to nothing (or to a net with no other component).
 
     PLC modules are skipped (spare I/O terminals are normal) and rails are
     skipped (unloaded rails are reported by ``rail_without_load`` instead).
-    Pneumatic cylinders have no wire pins by contract.
+    Pneumatic cylinders have no wire pins by contract. Non-electrical drawing
+    families/codes (graphics, annotations, GRAFCET markers, and the 8023 2D
+    panel element) are also skipped — they carry no electrical pins.
     """
     pin_net = ctx.pin_to_net()
     nets = ctx.net_by_id()
@@ -335,6 +344,10 @@ def floating_pin(ctx: LintContext) -> list[LintFinding]:
         if not pins:
             continue
         if comp.type_code in PLC_CODES or comp.type_code in RAIL_CODES:
+            continue
+        if comp.type_code in FLOATING_PIN_SKIP_CODES:
+            continue
+        if comp.family in FLOATING_PIN_SKIP_FAMILIES:
             continue
         for _dx, _dy, pin_name in pins:
             # CRITICAL: net ids are 0-indexed — 0 is a valid net. Test for

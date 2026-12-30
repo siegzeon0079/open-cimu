@@ -154,3 +154,31 @@ def test_build_xrefs_direct_signature() -> None:
     channels, links = build_xrefs(dossier.components, dossier.nets, dossier.equations)
     assert len(channels) == 5
     assert len(links) == 4
+
+
+def test_controle_style_b0_f1_inputs_resolve_mapped() -> None:
+    """Wired 8001 B0 and 8017 F1 field contacts map to S7-1200 inputs."""
+    stream = build_stream(
+        [
+            component(1, "10203", label="PLC", extra="#########", x=12, y=96,
+                      bx=-3, by=-3, w=165, h=141, tail="192.168.0.1"),
+            component(2, "8001", label="B0", extra="##11#12######", x=60, y=63,
+                      bx=-18, by=-3, w=6, h=15),
+            component(3, "8017", label="F1", extra="##95#96######", x=90, y=78,
+                      bx=-18, by=-3, w=6, h=15),
+            # B0 pin 14 (60,75) -> I0.1 (63,96)
+            wire(4, x=60, y=75, x2=60, y2=78, net=1),
+            wire(5, x=60, y=78, x2=63, y2=78, net=1),
+            wire(6, x=63, y=78, x2=63, y2=96, net=1),
+            # F1 pin 14 (90,90) -> I0.5 (87,96)
+            wire(7, x=90, y=90, x2=90, y2=93, net=2),
+            wire(8, x=90, y=93, x2=87, y2=93, net=2),
+            wire(9, x=87, y=93, x2=87, y2=96, net=2),
+        ]
+    )
+    d = _analyzed(stream)
+    inputs = {ch.terminal: ch for ch in d.plc_io if ch.direction == "input"}
+    assert inputs["I0.1"].mapped
+    assert inputs["I0.1"].field_device == "B0"
+    assert inputs["I0.5"].mapped
+    assert inputs["I0.5"].field_device == "F1"

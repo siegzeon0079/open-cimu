@@ -228,3 +228,33 @@ def test_dossier_svg_to_canvas_uses_csp_safe_data_url() -> None:
     assert "revokeObjectURL" not in body
     # Save PNG failure surfaces on the clicked button (EN/ES) instead of silence
     assert "Save failed" in html and "Fallo al guardar" in html
+
+
+def test_plc_io_kpi_pill_matches_tab_count() -> None:
+    """KPI pill and PLC I/O (N) tab badge both use the total row count."""
+    stream = build_stream(
+        [
+            component(1, "10202", label="LOGO", extra="#########", x=36, y=51,
+                      bx=-3, by=-3, w=87, h=105),
+            component(2, "8000", label="S1", extra="##13#14######", x=40, y=20,
+                      bx=-18, by=-3, w=6, h=15),
+            wire(3, x=40, y=32, x2=60, y2=32, net=1),
+            wire(4, x=60, y=32, x2=60, y2=51, net=1),
+            # un-mapped I2 terminal: wired stub with no field device
+            wire(5, x=66, y=51, x2=66, y2=70, net=2),
+        ]
+    )
+    dossier = _analyzed(stream)
+    assert len(dossier.plc_io) == 2
+    assert sum(1 for ch in dossier.plc_io if ch.mapped) == 1
+    html = render_dossier_html([dossier], "kpi.cad")
+    match = re.search(
+        r'<script type="application/json" id="cimu-data">(.*?)</script>', html, re.DOTALL
+    )
+    assert match
+    sheet = json.loads(match.group(1))["sheets"][0]
+    assert len(sheet["plc_io"]) == 2
+    # Both the header KPI pill and tab badge derive from len(plc_io)
+    assert "plc_io: (sh.plc_io || []).length" in html
+    assert "plcio: (sh.plc_io || []).length" in html
+    assert "plc_inputs_mapped || 0" not in html
