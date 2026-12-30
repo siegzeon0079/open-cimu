@@ -6,7 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [0.9.12] - 2026-12-29
+## [0.9.13] - 2026-12-29
+
+### Fixed
+- **Systemic Netlist Pin-Attachment Root Cause:** Wire endpoints landing on the interior of another wire now union as T-joints even when CADe_SIMU omits an explicit `4001` junction dot; interior-interior crossings still stay separate. Added verified multi-pin geometry for multi-pole contactors/breakers/fuses/overloads, 3-phase motors, field contacts/devices, coils/lamps, sensors, supply bars, terminal strips, and changeover contacts, with orientation-aware handling for rotated and vertical symbols. Corpus `floating_pin` warnings fall 1048 -> 336 (300 remaining are genuinely unwired pins, including unconnected terminals in symbol-only sheets) and PLC input mapping improves 162/186 -> 179/186 without loosening floating detection.
+- **Non-Electrical Components No Longer Flagged as Floating Pins:** `graphic`, `annotation`, `marker`, and `grafcet` families plus codes `20000`, `1`, `2`, `6`, `8`, and `8023` (2D panel element) are excluded from `floating_pin`.
+- **PLC I/O KPI Pill / Tab Count Parity:** The top `PLC I/O` KPI pill now uses the total `plc_io` row count, matching the `PLC I/O (N)` tab badge across all schematics instead of showing only mapped rows.
+- Version bumped to `0.9.13`.
+
+
 
 ### Added
 - **25 Verified Automation Codes (97 -> 122):** The type-code catalog grows with codes verified against the local corpus: ladder timers and counter (`10067`/`10068`/`10069` IN/Q timer blocks with time base + preset subfields, `10063` R/C/D/Q counter with preset/accum), motors (`1003` 2-winding, `1004` wound-rotor K/L/M, `1006` DC/PM A1/A2, `1007` DC shunt with field F1/F2), power equipment (`1051` 3-phase resistor bank, `1052` 3-phase autotransformer, `1053`-`1055` generators, `1057`/`1058` DC generators/variators, `1061` drive controller with parameter tail), IEC 60848 GRAFCET elements (`10100` initial step, `10101` step, `10102` transition, `10103` action block, `10106` link node, `10108` tag marker), and extra PLC blocks (`10204` input strip I0.x, `10205` output strip Q0.x, `10206` generic -CLP module whose tail carries the IP address). Corpus unmapped-code warnings drop 174 -> 67 with zero new lint findings (six files lose one `floating_pin` warning each).

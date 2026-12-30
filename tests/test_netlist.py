@@ -251,3 +251,81 @@ def test_latching_project_netlist() -> None:
     # pushbutton, contact and coil pins all landed on nets
     pin_labels = {p["label"] for n in d.nets for p in n.pins}
     assert {"S1", "K1", "Q1"} <= pin_labels
+
+
+def test_wire_endpoint_on_wire_interior_t_joint_without_junction() -> None:
+    """A perpendicular tap ending mid-bus joins even without a 4001 dot."""
+    d = _dossier(
+        [
+            wire(1, x=0, y=10, x2=100, y2=10, net=1),
+            wire(2, x=40, y=10, x2=40, y2=50, net=2),
+        ]
+    )
+    assert len(d.nets) == 1
+    assert set(d.nets[0].wire_idxs) == {1, 2}
+    assert d.nets[0].declared_ids == [1, 2]
+
+
+def test_three_phase_stack_pins_join_each_net() -> None:
+    """6009 -> 2001 -> 6007 -> 1000: every multi-pole pin attaches."""
+    d = _dossier(
+        [
+            component(1, "3004", label="-X", extra="#########", x=100, y=10, bx=-12, by=-9, w=18, h=3),
+            component(2, "6009", label="Q1", extra="##1#3#5#2#4#6##", x=100, y=30, bx=-21, by=-3, w=18, h=24),
+            component(3, "2001", label="K1", extra="##1#3#5#2#4#6##", x=100, y=60, bx=-12, by=-3, w=18, h=15),
+            component(4, "6007", label="F1", extra="##1#3#5#2#4#6##", x=100, y=80, bx=-15, by=-3, w=21, h=15),
+            component(5, "1000", label="M1", extra="##U1#V1#W1#PE####", x=100, y=100, bx=-12, by=-6, w=24, h=24),
+            component(6, "3002", label="-X", extra="#########", x=118, y=100, bx=-12, by=-9, w=6, h=3),
+            # rail -> breaker top row
+            wire(7, x=100, y=10, x2=100, y2=30, net=1),
+            wire(8, x=106, y=10, x2=106, y2=30, net=2),
+            wire(9, x=112, y=10, x2=112, y2=30, net=3),
+            # breaker bottom -> contactor top
+            wire(10, x=100, y=51, x2=100, y2=60, net=4),
+            wire(11, x=106, y=51, x2=106, y2=60, net=5),
+            wire(12, x=112, y=51, x2=112, y2=60, net=6),
+            # contactor bottom -> overload top
+            wire(13, x=100, y=72, x2=100, y2=80, net=7),
+            wire(14, x=106, y=72, x2=106, y2=80, net=8),
+            wire(15, x=112, y=72, x2=112, y2=80, net=9),
+            # overload bottom -> motor top
+            wire(16, x=100, y=92, x2=100, y2=100, net=10),
+            wire(17, x=106, y=92, x2=106, y2=100, net=11),
+            wire(18, x=112, y=92, x2=112, y2=100, net=12),
+        ]
+    )
+    pin_net = {}
+    for ni, net in enumerate(d.nets):
+        for pin in net.pins:
+            pin_net[(int(pin["idx"]), str(pin["pin"]))] = ni
+    # Each phase chain joins the stacked devices' pins on one shared net.
+    for key in ((2, "1"), (2, "2"), (3, "1"), (3, "2"), (4, "1"), (4, "2"),
+                (5, "U1")):
+        assert key in pin_net
+        assert len(d.nets[pin_net[key]].pins) > 1
+    for upper, lower in (((2, "2"), (3, "1")), ((3, "2"), (4, "1")),
+                         ((4, "2"), (5, "U1"))):
+        assert pin_net[upper] == pin_net[lower]
+    assert not any(f.code == "CIM004" for f in d.findings)
+
+
+def test_nc_contact_pins_join_nets() -> None:
+    """8001/8017 expose both terminals, so pin 1 is never phantom-floating."""
+    d = _dossier(
+        [
+            component(1, "3008", label="-X", extra="#########", x=20, y=20, bx=-12, by=-9, w=6, h=3),
+            component(2, "8001", label="S0", extra="##11#12######", x=40, y=20, bx=-18, by=-3, w=6, h=15),
+            component(3, "8017", label="F1", extra="##95#96######", x=60, y=32, bx=-18, by=-3, w=6, h=15),
+            component(4, "3009", label="-X", extra="#########", x=84, y=44, bx=-12, by=-9, w=6, h=3),
+            wire(5, x=20, y=20, x2=40, y2=20, net=1),
+            wire(6, x=40, y=32, x2=60, y2=32, net=2),
+            wire(7, x=60, y=44, x2=84, y2=44, net=3),
+        ]
+    )
+    pin_net = {}
+    for ni, net in enumerate(d.nets):
+        for pin in net.pins:
+            pin_net[(int(pin["idx"]), str(pin["pin"]))] = ni
+    for key in ((2, "13"), (2, "14"), (3, "13"), (3, "14")):
+        assert key in pin_net
+        assert len(d.nets[pin_net[key]].pins) > 1

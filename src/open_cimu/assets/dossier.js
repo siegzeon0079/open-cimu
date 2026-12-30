@@ -217,7 +217,7 @@
         ? summary.xref
         : (sh.xref || []).length,
       seq_steps: seqSteps,
-      plc_io: (summary.plc_inputs_mapped || 0) + (summary.plc_outputs_mapped || 0),
+      plc_io: (sh.plc_io || []).length,
       total_error: (summary.findings_error || 0) + (summary.lint_error || 0),
       total_warning: (summary.findings_warning || 0) + (summary.lint_warning || 0),
       total_info: (summary.findings_info || 0) + (summary.lint_info || 0)
