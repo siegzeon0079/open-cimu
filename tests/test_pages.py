@@ -74,6 +74,14 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
     assert 'new Blob([html], { type: "text/html" })' in index
     assert "viewer.src = blobUrl;" in index
     assert 'blobUrl + "?embed=1"' not in index
+    # File parsing and demo switches invalidate stale async completions; every
+    # successfully written upload is removed from Pyodide FS after parsing.
+    assert "var loadSeq = 0;" in index
+    assert "var seq = ++loadSeq;" in index
+    assert "loadSeq += 1;" in index
+    assert "if (seq !== loadSeq) return;" in index
+    assert "py.FS.unlink(path);" in index
+    assert "finally {" in index
     # Classic | Compact layout toggle shares the dossier storage key and syncs
     # the iframe through the same postMessage channel as theme/lang.
     assert '"cimu-layout"' in index

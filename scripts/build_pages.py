@@ -427,6 +427,7 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
   var statusDetail = "";
   var runtimePromise = null;
   var blobUrl = null;
+  var loadSeq = 0;
 
   function currentTheme() {{
     return root.dataset.theme === "dark" ? "dark" : "light";
@@ -494,6 +495,7 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
   }}
 
   function showDemo(src) {{
+    loadSeq += 1;
     revokeBlob();
     currentSrc = src;
     viewer.src = src + "?embed=1&v=" + VERSION;
@@ -567,17 +569,26 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
   }}
 
   function handleFile(file) {{
+    var seq = ++loadSeq;
     var name = baseName(file.name);
     setStatus(runtimePromise ? "parsing" : "loading", name);
     loadRuntime().then(function (py) {{
+      if (seq !== loadSeq) return null;
       setStatus("parsing", name);
       return file.arrayBuffer().then(function (bytes) {{
-        py.FS.writeFile("/tmp/" + name, new Uint8Array(bytes));
-        py.globals.set("_cimu_path", "/tmp/" + name);
-        py.globals.set("_cimu_display", name);
-        return py.runPython("_cimu_report(_cimu_path, _cimu_display)");
+        if (seq !== loadSeq) return null;
+        var path = "/tmp/" + name;
+        py.FS.writeFile(path, new Uint8Array(bytes));
+        try {{
+          py.globals.set("_cimu_path", path);
+          py.globals.set("_cimu_display", name);
+          return py.runPython("_cimu_report(_cimu_path, _cimu_display)");
+        }} finally {{
+          py.FS.unlink(path);
+        }}
       }});
     }}).then(function (html) {{
+      if (seq !== loadSeq || html === null) return;
       revokeBlob();
       blobUrl = URL.createObjectURL(new Blob([html], {{ type: "text/html" }}));
       currentSrc = blobUrl;
@@ -585,6 +596,7 @@ button:focus-visible {{ outline:2px solid #2563EB; outline-offset:1px; }}
       viewer.src = blobUrl;
       setStatus("loaded", name);
     }}).catch(function (err) {{
+      if (seq !== loadSeq) return;
       var message = err && err.message ? String(err.message) : String(err);
       setStatus("error", message);
     }});
