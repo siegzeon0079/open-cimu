@@ -5,6 +5,11 @@ clean-room from cleartext corpus structures (22 files, 4,183 records, 30 unique
 type codes, 100% exact parse). It is an independent description for read-only
 inspection and is not derived from vendor documentation.
 
+The 30-code table in Section 6 is the **initial 22-schematic discovery snapshot**,
+not the current application catalog. The current verified 135-entry
+`TYPE_CATALOG` is documented in the
+[CADe_SIMU programming guide](CADESIMU_PROGRAMMING_GUIDE.md).
+
 ## 1. Container & Encoding
 
 | Property | Value |
@@ -158,7 +163,7 @@ Type-token subfields for `10501#-A##50#50#-a0##-a1#-a0##-a1#ev1` + `tail_extra=e
 | `tail_extra` | retract solenoid (`ev2`/`ev4`/`ev5`/`ev8` for bistable 5/2 valves, or spring-return / stale residue for monostable `10500` and monostable `10501`) |
 | `tokens[19]` | valve-mode code (`0` = `monostable_3_2`, `1` = `monostable_5_2`, `6` = `bistable_5_2`; monostable valves ignore `tail_extra` as an active retract solenoid) |
 
-## 6. Verified Type-Code Catalog (30 codes)
+## 6. Initial 22-Schematic Discovery Snapshot (30 observed codes)
 
 | Code | Family | Description |
 | :--- | :--- | :--- |

@@ -22,8 +22,16 @@ Guidance for coding agents working on `open-cimu`.
 
 - The record tokenizer is variable-length: a record starts at `tokens[i]` (`rec_id`), its type token `tokens[i+1]` contains `#`, and it ends at the next token `j >= i+2` containing `#` (`<net2>#<tail_extra>`).
 - Standard records are 25 tokens; pneumatic cylinders `10500`/`10501` are 26 tokens (9 flags in `[2..10]`, geometry shifted by one).
-- The 30-code catalog in `parser_cad.py` is verified against the real corpus — extend it only with verified codes, never speculative ones. Unmapped codes must keep the graceful fallback.
+- The 135-entry `TYPE_CATALOG` in `parser_cad.py` is verified against the analyzed corpus — extend it only with verified codes, never speculative ones. Unmapped codes must keep the graceful fallback.
 - Netlist cross-check semantics: `net1`/`net2` are secondary; union-find geometry is authoritative (un-simulated gate-to-coil wires carry `net_id = 0`).
+
+## Documentation / Reference Guides
+
+- [CADe_SIMU format contract](docs/CADESIMU_FORMAT.md)
+- [CADe_SIMU programming guide](docs/CADESIMU_PROGRAMMING_GUIDE.md)
+- [Architecture overview](docs/architecture.md)
+- [ISA-101 / IEC design guidelines](docs/design_guidelines.md) (locked; do not edit)
+- [Roadmap](docs/TODO.md)
 
 ## Modularity Contract
 

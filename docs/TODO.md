@@ -22,7 +22,11 @@
 - [x] C3.1 — IEC 61131-3 LAD/FBD SVG lowering of the ladder subset into the shared
       sibling visualizer contract (`docs/design_guidelines.md` Section 3).
 - [x] C3.2 — PLCopen XML export sketch for the supported ladder subset.
-- [ ] C3.3 — Optional interactive client-side simulation (browser-only, Pyodide).
+- [ ] C3.3 — **HELD** — Optional interactive client-side simulation (browser-only,
+      Pyodide), pending open-loguito simulator Wave 1 completion.
+- [x] C3.4 — CADe_SIMU programming guide and architecture documentation; CI Python
+      3.13 parity. See [programming guide](CADESIMU_PROGRAMMING_GUIDE.md) and
+      [architecture overview](architecture.md).
 
 ## Standing Rules
 
