@@ -41,6 +41,17 @@
     return document.documentElement.dataset.layout === "compact" ? "compact" : "classic";
   }
 
+  function prepareEmbeddedHtml(html) {
+    return html.replace(/<html\b([^>]*)>/i, function (_, attributes) {
+      var preserved = attributes.replace(
+        /\s+(?:lang|data-embed|data-theme|data-layout)="[^"]*"/gi,
+        ""
+      );
+      return '<html' + preserved + ' data-embed="1" lang="' + lang
+        + '" data-theme="' + currentTheme() + '" data-layout="' + currentLayout() + '">';
+    });
+  }
+
   function syncLayoutToIframe(layout) {
     if (viewer.contentWindow) {
       viewer.contentWindow.postMessage({type: "open-cimu-layout", layout: layout}, "*");
@@ -182,7 +193,7 @@
     }).then(function (html) {
       if (seq !== loadSeq || html === null) return;
       revokeBlob();
-      blobUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      blobUrl = URL.createObjectURL(new Blob([prepareEmbeddedHtml(html)], { type: "text/html" }));
       currentSrc = blobUrl;
       select.value = "";
       viewer.src = blobUrl;

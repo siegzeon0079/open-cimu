@@ -143,6 +143,7 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
     )
     css = _load_css().rstrip("\n")
     js = _load_js().rstrip("\n").replace("__ES_MESSAGES__", json.dumps(_ES_MESSAGES))
+    sheet_select_hidden = " hidden" if len(dossiers) <= 1 else ""
     plcopen_payload = json.dumps(
         {"xml": export_plcopen_xml(dossiers, project_name=source_name, product_version=__version__)},
         ensure_ascii=False,
@@ -167,7 +168,7 @@ def render_dossier_html(dossiers: list[ProjectDossier], source_name: str = "") -
   </div>
   <div class="kpis hdr-kpis" id="kpis"></div>
   <div class="hdr-right">
-    <select id="sheet-select" class="sheet-select" aria-label="Sheet selector"></select>
+    <select id="sheet-select" class="sheet-select" aria-label="Sheet selector"{sheet_select_hidden}></select>
     <span class="badge badge-info" data-en="Local-only inspector" data-es="Inspector solo local">Local-only inspector</span>
     <div class="seg" id="lang-seg">
       <button id="lang-en" class="active">EN</button><button id="lang-es">ES</button>

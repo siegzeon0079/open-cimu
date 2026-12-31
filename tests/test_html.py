@@ -197,6 +197,16 @@ def test_dossier_design_standard_sync_hooks() -> None:
     assert header_match and 'id="kpis"' in header_match.group(1)
 
 
+def test_dossier_embedded_detection_supports_frame_and_marker() -> None:
+    html = render_dossier_html([_analyzed(latching_project())], "latch.cad")
+    assert 'document.documentElement.dataset.embed === "1"' in html
+    assert "window.self !== window.top" in html
+    assert 'location.search.includes("embed=1")' in html
+    assert "html.embedded .hdr-title" in html
+    assert "html.embedded .sheet-select" in html
+    assert 'class="sheet-select" aria-label="Sheet selector" hidden' in html
+
+
 def test_dossier_schematic_canvas_parity() -> None:
     """v0.9.8: edge-to-edge schematic canvas, header crop, export toolbar."""
     dossier = _analyzed(latching_project())

@@ -29,7 +29,9 @@ html.embedded .hdr-kpis { margin-left:auto; justify-content:flex-end; }
 html.embedded .privacy-pill,
 html.embedded header .badge-info,
 html.embedded #lang-seg,
-html.embedded #theme-toggle { display:none; }
+html.embedded #theme-toggle,
+html.embedded .hdr-title,
+html.embedded .sheet-select { display:none; }
 button, select { font-family:inherit; font-size:12px; font-weight:600; padding:4px 9px;
  border-radius:4px; border:1px solid var(--border); background:var(--bg-elevated);
  color:var(--ink-primary); cursor:pointer; }

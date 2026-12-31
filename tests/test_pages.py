@@ -80,7 +80,7 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
     # Blob-URL iframe rendering (never iframe.srcdoc).
     assert "URL.createObjectURL" in shell_source
     assert "URL.revokeObjectURL" in shell_source
-    assert 'new Blob([html], { type: "text/html" })' in shell_source
+    assert 'new Blob([prepareEmbeddedHtml(html)], { type: "text/html" })' in shell_source
     assert "viewer.src = blobUrl;" in shell_source
     assert 'blobUrl + "?embed=1"' not in shell_source
     # File parsing and demo switches invalidate stale async completions; every
@@ -151,6 +151,22 @@ def test_build_pages_external_script_is_valid_javascript(tmp_path: Path) -> None
         check=False,
     )
     assert res.returncode == 0, res.stderr
+
+
+def test_local_upload_embeds_with_current_shell_state(tmp_path: Path) -> None:
+    out_dir, _ = _build_site(tmp_path)
+    pages_js = (out_dir / "js" / "pages.js").read_text(encoding="utf-8")
+
+    assert "function prepareEmbeddedHtml(html)" in pages_js
+    assert 'data-embed="1"' in pages_js
+    assert """'" data-theme="' + currentTheme()""" in pages_js
+    assert """'" data-layout="' + currentLayout()""" in pages_js
+    assert """lang="' + lang""" in pages_js
+    assert "new Blob([prepareEmbeddedHtml(html)]" in pages_js
+    load_handler = pages_js.split('viewer.addEventListener("load"', 1)[1].split("});", 1)[0]
+    assert "syncThemeToIframe(currentTheme())" in load_handler
+    assert "syncLangToIframe(lang)" in load_handler
+    assert "syncLayoutToIframe(currentLayout())" in load_handler
 
 
 def test_build_pages_wheel_is_valid_stdlib_package(tmp_path: Path) -> None:

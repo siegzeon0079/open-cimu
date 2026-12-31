@@ -7,9 +7,9 @@
   var lang = "en";
   var activeTab = "schematics";
   var logicMode = "lad";
-  var isEmbedded = false;
+  var isEmbedded = document.documentElement.dataset.embed === "1";
   try {
-    isEmbedded = window.self !== window.top;
+    isEmbedded = isEmbedded || window.self !== window.top;
   } catch (e) {
     isEmbedded = true;
   }
