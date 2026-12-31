@@ -1,0 +1,60 @@
+:root, [data-theme="light"] {
+  --bg-canvas:#ECEEF2; --bg-surface:#F7F8FA; --bg-elevated:#FFFFFF;
+  --ink-primary:#1E242B; --ink-secondary:#525D6B; --border:#CFD5DE;
+  --accent-info:#0369A1; --accent-active:#2563EB;
+}
+[data-theme="dark"] {
+  --bg-canvas:#1C2026; --bg-surface:#252B33; --bg-elevated:#2D3540;
+  --ink-primary:#E2E6EC; --ink-secondary:#98A2B3; --border:#38414D;
+  --accent-info:#38BDF8; --accent-active:#2563EB;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; padding:0; height:100%; background:var(--bg-canvas);
+  color:var(--ink-primary); font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+  font-size:14px; line-height:1.4; }
+body { display:flex; flex-direction:column; }
+.shell-header { display:flex; align-items:center; justify-content:space-between; gap:12px;
+  height:49px; padding:0 14px; background:var(--bg-surface);
+  border-bottom:1px solid var(--border); flex-wrap:nowrap; overflow-x:auto; }
+.hdr-left, .hdr-right { display:flex; align-items:center; gap:8px; flex-wrap:nowrap; flex-shrink:0; }
+.brand { font-size:16px; font-weight:700; letter-spacing:-0.01em; }
+.ver-badge { font-size:11px; font-weight:700; padding:2px 7px; border-radius:4px;
+  background:#2563EB; color:#FFFFFF; }
+.hdr-link { font-size:12px; font-weight:600; color:var(--ink-secondary);
+  text-decoration:none; padding:4px 8px; border-radius:4px; border:1px solid transparent; }
+.hdr-link:hover { color:var(--ink-primary); border-color:var(--border); }
+.privacy-pill { font-size:12px; font-weight:600; padding:3px 10px; border-radius:4px;
+  box-shadow:none; background:#E0F2FE; color:#0369A1; border:1px solid #7DD3FC; white-space:nowrap; }
+[data-theme="dark"] .privacy-pill { background:#172554; color:#93C5FD; border-color:#1D4ED8; }
+button { font-family:inherit; font-size:12px; font-weight:600; padding:4px 9px;
+  border-radius:4px; border:1px solid var(--border); background:var(--bg-elevated);
+  color:var(--ink-primary); cursor:pointer; white-space:nowrap; }
+button:hover { border-color:#2563EB; }
+button:focus-visible { outline:2px solid #2563EB; outline-offset:1px; }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:4px; overflow:hidden; }
+.seg button { border:0; border-radius:0; }
+.seg button.active { background:#2563EB; color:#FFFFFF; }
+.utility-bar { display:flex; align-items:center; gap:12px; min-height:44px;
+  padding:6px 14px; background:var(--bg-surface); border-bottom:1px solid var(--border);
+  flex-wrap:wrap; }
+.demo-group { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+.shell-label { font-size:11px; font-weight:700; text-transform:uppercase;
+  letter-spacing:0.04em; color:var(--ink-secondary); white-space:nowrap; }
+.shell-select { height:28px; padding:0 26px 0 10px; font-family:inherit; font-size:12px;
+  font-weight:600; border-radius:4px; border:1px solid var(--border);
+  background-color:var(--bg-elevated); color:var(--ink-primary); cursor:pointer; }
+.shell-select:hover { border-color:#2563EB; }
+.shell-select:focus-visible { outline:2px solid #2563EB; }
+.shell-select:disabled { opacity:0.45; cursor:default; }
+.drop-zone { flex:1; min-width:240px; font-size:12px; font-weight:600; color:var(--ink-secondary);
+  border:1px dashed var(--border); border-radius:4px; background:var(--bg-elevated);
+  padding:6px 12px; text-align:center; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; cursor:pointer; }
+.drop-zone:hover { border-color:#2563EB; color:var(--ink-primary); }
+.drop-zone:focus-visible { outline:2px solid #2563EB; outline-offset:1px; }
+.drop-zone.dragover { border-color:#2563EB; color:var(--ink-primary); background:#EFF6FF; }
+[data-theme="dark"] .drop-zone.dragover { background:#172554; }
+.shell-select-export:not(:disabled) { background-color:#2563EB; border-color:#2563EB; color:#FFFFFF; }
+.shell-select-export:not(:disabled):hover { background-color:#1D4ED8; border-color:#1D4ED8; }
+.shell-select-export option { background-color:var(--bg-elevated); color:var(--ink-primary); }
+.viewer { flex:1; width:100%; border:0; background:var(--bg-canvas); display:block; margin:0; border-radius:0; }

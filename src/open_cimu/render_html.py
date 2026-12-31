@@ -33,6 +33,13 @@ CSP_META = (
     "script-src 'unsafe-inline'; img-src data:;\">"
 )
 
+_JS_ASSETS = (
+    "dossier_state.js",
+    "dossier_views.js",
+    "dossier_exports.js",
+    "dossier_interactions.js",
+)
+
 _TABS = [
     ("schematics", "Schematics", "Esquemas"),
     ("components", "Components (BOM)", "Componentes (BOM)"),
@@ -71,7 +78,11 @@ def _load_css() -> str:
 
 @lru_cache(maxsize=1)
 def _load_js() -> str:
-    return files("open_cimu.assets").joinpath("dossier.js").read_text(encoding="utf-8")
+    assets = files("open_cimu.assets")
+    return "\n".join(
+        assets.joinpath(name).read_text(encoding="utf-8").rstrip("\n")
+        for name in _JS_ASSETS
+    )
 
 
 def _payload(dossiers: list[ProjectDossier], source_name: str) -> str:

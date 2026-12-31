@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net; frame-src 'self' blob:; img-src data:;">
+<title>open-cimu v__VERSION__ — Offline CADe_SIMU Inspector</title>
+<link rel="stylesheet" href="./styles/pages.css">
+</head>
+<body>
+<header class="shell-header">
+  <div class="hdr-left">
+    <span class="brand">open-cimu</span>
+    <span class="privacy-pill" data-en="Local-only · Zero upload" data-es="Solo local · Sin subidas">Local-only · Zero upload</span>
+    <a class="hdr-link" href="https://github.com/siegzeon0079/open-cimu" target="_blank" rel="noopener noreferrer">GitHub</a>
+  </div>
+  <div class="hdr-right">
+    <div class="seg" role="group" aria-label="Layout">
+      <button id="layout-classic" class="active" data-en="Classic" data-es="Clásico">Classic</button><button id="layout-compact" data-en="Compact" data-es="Compacto">Compact</button>
+    </div>
+    <div class="seg" role="group" aria-label="Language">
+      <button id="lang-en" class="active">EN</button><button id="lang-es">ES</button>
+    </div>
+    <button id="theme-toggle" data-en="Toggle Theme" data-es="Cambiar tema">Toggle Theme</button>
+  </div>
+</header>
+<div class="utility-bar">
+  <div class="demo-group">
+    <label class="shell-label" for="demo-select" data-en="DEMOS" data-es="DEMOS">DEMOS</label>
+    <select id="demo-select" class="shell-select" aria-label="Synthetic demo selector">
+      <option value="" disabled data-en="Built-in demo…" data-es="Demo integrada…">Built-in demo…</option>
+      __DEMO_OPTIONS__
+    </select>
+  </div>
+  <label class="drop-zone" id="drop-zone" for="file-input" tabindex="0" role="button" aria-label="Local CADe_SIMU file drop zone">Drop a .cad, extensionless CADe_SIMU*, or .zip archive here, or click to select</label>
+  <input id="file-input" type="file" hidden>
+  <select id="export-select" class="shell-select shell-select-export" aria-label="Export artifacts">
+    <option value="" selected disabled data-en="Export…" data-es="Exportar…">Export…</option>
+    <option value="dossier.html">dossier.html</option>
+    <option value="project.json">project.json</option>
+    <option value="bom.csv">bom.csv</option>
+    <option value="bom_grouped.csv">bom_grouped.csv</option>
+    <option value="plc_io.csv">plc_io.csv</option>
+    <option value="xref.csv">xref.csv</option>
+    <option value="sequence.csv">sequence.csv</option>
+    <option value="logic.st">logic.st</option>
+    <option value="plcopen.xml">plcopen.xml</option>
+    <option value="standalone" data-en="Open standalone" data-es="Abrir aparte">Open standalone</option>
+  </select>
+</div>
+<iframe id="viewer" class="viewer" src="__FIRST_EMBED_SRC__" title="open-cimu synthetic demo dossier"></iframe>
+<script type="application/json" id="demo-meta">__DEMO_META_JSON__</script>
+<script src="./js/pages.js" defer></script>
+</body>
+</html>

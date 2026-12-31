@@ -28,6 +28,20 @@ def test_dossier_has_csp_and_tabs() -> None:
     assert "default-src 'none'" in html
 
 
+def test_dossier_concatenates_ordered_runtime_assets_inline() -> None:
+    dossier = _analyzed(latching_project())
+    html = render_dossier_html([dossier], "latch.cad")
+    markers = (
+        "var payload = JSON.parse",
+        "function renderComponents()",
+        "function exportFormat(format)",
+        "function cropInlineSchematic(svgEl)",
+    )
+    positions = [html.index(marker) for marker in markers]
+    assert positions == sorted(positions)
+    assert '<script src="' not in html
+
+
 def test_dossier_payload_is_parseable_json() -> None:
     dossier = _analyzed(latching_project())
     html = render_dossier_html([dossier], "latch.cad")

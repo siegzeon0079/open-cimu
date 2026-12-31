@@ -35,6 +35,12 @@ Guidance for coding agents working on `open-cimu`.
 
 ## Modularity Contract
 
+- Every `.py`, `.js`, and `.css` file under `src/open_cimu/`, `web/`, and
+  `scripts/` must stay at or below 400 lines; `web/index.html` must stay at or
+  below 200 lines.
+- Keep the standalone dossier self-contained: `render_html.py` concatenates
+  its ordered `dossier_*.js` assets into one inline runtime. Keep the Pages
+  shell in `web/` assets and load its JavaScript and CSS locally.
 - Strict single-responsibility modules with one-way data flow: `parser -> netlist -> analysis -> model -> render/export`.
 - Never add analysis or lint logic inside `render_html.py`, `render_svg.py`, or `cli.py` (enforced by `tests/test_html.py::test_renderer_has_no_analysis_logic`).
 - New logic blocks (`TOF`, `CTU`, `CTD`, `NOT`, `XOR`) register in `logic_solver.DRIVER_HANDLERS` via `register_driver` — never touch the traversal.

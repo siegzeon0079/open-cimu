@@ -32,6 +32,10 @@ CP1252 stream, splits record runs at the first trailer separator, applies the
 variable-length tokenizer, and constructs `CadComponent`, `CadWire`, and
 `CadSheet` values. It also emits parse findings for malformed records,
 unmapped codes, duplicate record IDs, and missing/invalid trailer data.
+`parser_cad.py` remains the compatibility facade; its verified type catalog
+and record parsing helpers live in
+[`parser_cad_catalog.py`](../src/open_cimu/parser_cad_catalog.py) and
+[`parser_cad_records.py`](../src/open_cimu/parser_cad_records.py).
 
 ### Geometry and Netlist
 
@@ -40,7 +44,9 @@ union-find over wire endpoints, endpoint-on-segment connections, explicit
 junctions, verified component pins, and coincident pin-to-pin contacts.
 Declared `net1`/`net2` IDs are secondary cross-checks, not the geometry
 authority. Component pin maps are keyed by type code and offsets relative to
-the component anchor.
+the component anchor; the tables are in
+[`netlist_pins.py`](../src/open_cimu/netlist_pins.py), re-exported by the
+netlist facade.
 
 Each parsed record receives a unique sequential `idx`. File `rec_id` values
 can repeat, so net pins, wire references, and cross-reference records use
@@ -69,8 +75,11 @@ boundary while the HTML dossier and exports can present the bundle together.
 
 ## Core Models
 
-[`model.py`](../src/open_cimu/model.py) defines the plain data objects passed
-between layers:
+[`model.py`](../src/open_cimu/model.py) re-exports the plain data objects
+passed between layers, with core CAD values, analysis values, and project
+assembly in [`model_core.py`](../src/open_cimu/model_core.py),
+[`model_analysis.py`](../src/open_cimu/model_analysis.py), and
+[`model_project.py`](../src/open_cimu/model_project.py):
 
 - `CadComponent`, `CadWire`, `CadNet`, and `CadSheet` hold parsed source and
   geometry.
@@ -99,20 +108,39 @@ expressions to LAD/FBD SVG. [`render_html.py`](../src/open_cimu/render_html.py)
 assembles those views, inline CSS/JavaScript, and JSON payloads into a
 self-contained dossier.
 
-The browser assets live in
-[`src/open_cimu/assets/`](../src/open_cimu/assets/), not a root `web/`
-directory. `dossier.js` builds tables with DOM APIs; HTML is generated with
+The Python renderers use cohesive helpers: `render_svg.py` delegates common
+and component emission to `render_svg_common.py` and
+`render_svg_components.py`; the logic SVG facade delegates to
+`logic_svg_common.py`, `logic_svg_expr.py`, `logic_svg_lad.py`, and
+`logic_svg_fbd.py`. IEC and automation SVG component families are separated
+into the `svg_iec_*` and `svg_automation_*` modules. Lint rule groups and
+pneumatic expression evaluation are similarly isolated in
+`lint_context.py`, `lint_logic_rules.py`, `lint_structure_rules.py`, and
+`pneumatic_expr.py`, with existing public modules retaining compatibility
+imports.
+
+The dossier browser assets live in
+[`src/open_cimu/assets/`](../src/open_cimu/assets/). `render_html.py`
+concatenates `dossier_state.js`, `dossier_views.js`, `dossier_exports.js`,
+and `dossier_interactions.js` in that order into the single inline runtime;
+the generated HTML remains self-contained and offline. HTML is generated with
 escaping, JSON payloads escape `<`, and the dossier carries a CSP meta policy.
-The browser is presentation and export UI; the Python analysis remains the
-source of the computed dossier.
+The browser is presentation and export UI; Python analysis remains the source
+of the computed dossier.
 
 ## GitHub Pages and Pyodide Wheel
 
 [`scripts/build_pages.py`](../scripts/build_pages.py) creates synthetic demo
-dossiers and the Pages shell. It also builds a pure-Python wheel containing the
-package modules and CSS/JS assets; the browser-side Pyodide flow uses that wheel
-for local analysis. The Pages workflow builds `site/`, uploads it as an
-artifact, then deploys only after the build job succeeds.
+dossiers from [`scripts/pages_demos.py`](../scripts/pages_demos.py), templates
+the Pages shell from [`web/index.html`](../web/index.html),
+and writes the local styles and script from
+[`web/styles/pages.css`](../web/styles/pages.css) and
+[`web/js/pages.js`](../web/js/pages.js). The shell keeps its restrictive CSP,
+lazy Pyodide bootstrap, local wheel, prebuilt demos, guarded asynchronous loads,
+and Pyodide filesystem cleanup. The builder also creates a pure-Python wheel
+containing all package modules and dossier assets for local browser analysis.
+The Pages workflow builds `site/`, uploads it as an artifact, then deploys only
+after the build job succeeds.
 
 ## Extension Points
 
@@ -121,6 +149,8 @@ artifact, then deploys only after the build job succeeds.
 - Add solver support by registering a pin-aware driver in
   `logic_solver.DRIVER_HANDLERS`; do not change graph traversal for each block.
 - Add lint rules as independent functions in `lint.LINT_RULES`.
+- A future simulator panel can mount beside the dossier tabs; no simulator
+  runtime is included while C3.3 remains HELD.
 - Keep new work in the layer that owns it: parser, netlist, analysis, model,
   renderer, or serializer. Preserve graceful unknown-code fallback and the
   read-only offline safety boundary.
