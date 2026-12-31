@@ -44,8 +44,8 @@ def test_build_pages_generates_synthetic_site(tmp_path: Path) -> None:
     assert "<style>" not in index
     assert "<script>" not in index
     assert index.count("<script") == 2
-    assert "script-src 'self' 'wasm-unsafe-eval'" in index
-    assert "'unsafe-inline'" not in index.split("script-src", 1)[1].split(";", 1)[0]
+    # Blob dossier iframes inherit the parent CSP, so their inline runtime needs this allowance.
+    assert "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net" in index
     assert len(index.splitlines()) <= 200
     assert "box-sizing:border-box" in pages_css
     assert __version__ in index
