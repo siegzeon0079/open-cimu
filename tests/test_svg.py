@@ -375,11 +375,7 @@ def test_svg_new_v0911_codes_render_clean_iec_glyphs() -> None:
 
 
 def test_svg_iec_module_is_pure_presentation() -> None:
-    """v0.9.10/0.9.11: the IEC symbol modules stay pure presentation —
-    ``svg_iec`` may import only its split helper ``svg_iec_extra`` (power /
-    protection and control / sensor glyphs), which itself imports nothing
-    but ``xml.sax.saxutils`` — no solver, diagnostics, or cross-reference
-    engines inside either module."""
+    """Every IEC SVG module imports only stdlib and sibling presentation code."""
     import ast
     import inspect
     from pathlib import Path
@@ -387,8 +383,6 @@ def test_svg_iec_module_is_pure_presentation() -> None:
     import open_cimu.svg_iec as svg_iec_mod
 
     pkg_dir = Path(inspect.getsourcefile(svg_iec_mod)).parent
-    banned = ("logic_solver", "plc_xref", "lint", "analysis", "pneumatic_seq", "label_xref", "bom")
-
     def imports_of(path: Path) -> set[str]:
         imported: set[str] = set()
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -398,23 +392,15 @@ def test_svg_iec_module_is_pure_presentation() -> None:
                 imported.add(node.module)
         return imported
 
-    src = Path(inspect.getsourcefile(svg_iec_mod))
-    imported = imports_of(src)
-    assert imported  # stdlib xml escaping + the split helper only
-    for name in imported:
-        if name.startswith("open_cimu"):
-            assert name == "open_cimu.svg_iec_extra", name
-            continue
-        for mod in banned:
-            assert mod not in name, name
-
-    extra = pkg_dir / "svg_iec_extra.py"
-    assert extra.exists()  # the split helper ships with the symbol module
-    extra_imports = imports_of(extra)
-    assert extra_imports <= {"__future__", "xml.sax.saxutils"}
-    for name in extra_imports:
-        for mod in banned:
-            assert mod not in name, name
+    modules = sorted(pkg_dir.glob("svg_iec*.py"))
+    assert Path(inspect.getsourcefile(svg_iec_mod)) in modules
+    for path in modules:
+        imported = imports_of(path)
+        assert imported
+        for name in imported:
+            assert name in {"__future__", "xml.sax.saxutils"} or name.startswith(
+                "open_cimu.svg_iec"
+            ), (path.name, name)
 
 
 def test_svg_standalone_vs_embed_palette() -> None:
@@ -657,24 +643,29 @@ def test_svg_new_v0912_codes_render_clean_automation_glyphs() -> None:
 
 
 def test_svg_automation_module_is_pure_presentation() -> None:
-    """v0.9.12: the automation glyph module stays pure presentation — it
-    imports nothing but ``xml.sax.saxutils`` (plus ``__future__``), so no
-    solver, diagnostics, or cross-reference engines can leak into it."""
+    """Every automation SVG module imports only stdlib and sibling presentation code."""
     import ast
     import inspect
     from pathlib import Path
 
     import open_cimu.svg_automation as automation_mod
 
-    src = Path(inspect.getsourcefile(automation_mod))
-    imported: set[str] = set()
-    for node in ast.walk(ast.parse(src.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            imported.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module)
-    assert imported  # stdlib xml escaping only
-    assert imported <= {"__future__", "xml.sax.saxutils"}, imported
+    pkg_dir = Path(inspect.getsourcefile(automation_mod)).parent
+    modules = sorted(pkg_dir.glob("svg_automation*.py"))
+    assert Path(inspect.getsourcefile(automation_mod)) in modules
+    for path in modules:
+        imported: set[str] = set()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module)
+        assert imported
+        assert all(
+            name in {"__future__", "xml.sax.saxutils"}
+            or name.startswith("open_cimu.svg_automation")
+            for name in imported
+        ), (path.name, imported)
 
 
 def test_svg_last_8_real_schematic_codes_render_clean_glyphs() -> None:
