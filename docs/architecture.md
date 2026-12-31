@@ -142,6 +142,27 @@ containing all package modules and dossier assets for local browser analysis.
 The Pages workflow builds `site/`, uploads it as an artifact, then deploys only
 after the build job succeeds.
 
+### Blob-Iframe CSP, Embed Sync, and Browser Gate
+
+Local Pyodide reports are loaded in a `blob:` iframe. Chromium applies the
+parent Pages CSP to that iframe, so keep `'unsafe-inline'` in the shell's
+`script-src` alongside `'self'` and `'wasm-unsafe-eval'`; removing it blocks
+the report's inline runtime, blanking the schematic and disabling exports and
+live state sync even while same-origin demos still work. The exact policy is
+guarded in [`tests/test_pages.py`](../tests/test_pages.py).
+
+The Pages shell marks local report HTML with `data-embed="1"` and injects its
+current theme, layout, and language before navigation, then syncs them again
+on iframe load. Standalone dossiers also detect `window.self !== window.top`;
+embedded mode hides duplicate header controls and one-sheet selectors.
+
+Static lint, tests, and site builds cannot detect Blob CSP inheritance or
+iframe message timing. Changes to `web/`, `scripts/build_pages.py`, or
+`src/open_cimu/assets/dossier*.js` require a 1280x800 headless Chromium run
+covering built-in demos, a real local `.cad` Pyodide upload, Dark/Compact/ES
+and Light/EN/Classic reset, export download, and zero console errors, page
+errors, CSP violations, failed requests, or 4xx/5xx responses.
+
 ## Extension Points
 
 - Add a verified code description to `parser_cad.TYPE_CATALOG`; add exact

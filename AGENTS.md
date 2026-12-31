@@ -46,6 +46,26 @@ Guidance for coding agents working on `open-cimu`.
 - New logic blocks (`TOF`, `CTU`, `CTD`, `NOT`, `XOR`) register in `logic_solver.DRIVER_HANDLERS` via `register_driver` — never touch the traversal.
 - New lint rules are small independent functions appended to `lint.LINT_RULES`.
 
+## Web/Pages Regression Contracts
+
+- Pages local uploads render into `blob:` iframes, which inherit the parent
+  Content-Security-Policy in Chromium. Keep `'unsafe-inline'` alongside
+  `'self'` and `'wasm-unsafe-eval'` in `web/index.html` `script-src`, guarded
+  by `tests/test_pages.py`; removing it blocks the dossier runtime, leaving a
+  blank/0x0 schematic and breaking exports and live theme/layout/language sync
+  even when static demos and Python checks pass.
+- Embedded dossiers detect `data-embed="1"` or `window.self !== window.top`,
+  hide their standalone header controls and hide the sheet selector for one
+  sheet. `web/js/pages.js` pre-injects and then live-syncs shell theme, layout,
+  and language state.
+- Static lint, tests, and site builds do not cover Blob CSP inheritance or
+  iframe sync. Changes touching `web/`, `scripts/build_pages.py`, or
+  `src/open_cimu/assets/dossier*.js` require a 1280x800 headless Chromium
+  check of built-in demos, a real local `.cad` upload through Pyodide into the
+  Blob iframe, Dark/Compact/ES plus Light/EN/Classic reset, export download,
+  and zero console errors, page errors, CSP violations, failed requests, or
+  4xx/5xx responses.
+
 ## Git Workflow
 
 - Coding agents must ALWAYS work on a dedicated feature/fix branch (`feat/...`, `fix/...`).
