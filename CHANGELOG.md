@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.17] - 2026-12-30
+
+### Added
+- Pages build loader now guards against stale concurrent loads and cleans MEMFS state.
+- Added the CADe_SIMU agent guide and architecture overview; CI now includes Python 3.13.
+- Added Early Development (0.x) and AS-IS/no-warranty notices to both READMEs.
+
+### Changed
+- Version bumped to `0.9.17`.
+
 ## [0.9.16] - 2026-12-29
 
 ### Added
